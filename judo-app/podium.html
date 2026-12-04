@@ -3,885 +3,429 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>תצוגת צופים — Judo Manager</title>
+<title>פודיום — Judo Manager</title>
+<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
 <script src="db.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
-:root{
-  --bg:#0a0b0f;--surface:#111318;--surface2:#191c24;--border:#1e2130;
-  --acc:#e8c84a;--red:#e84a4a;--grn:#4ae89a;--pur:#9b59b6;
-  --txt:#f0f0f0;--txt2:#8a8fa0;--txt3:#3a3f50;
-}
-*{margin:0;padding:0;box-sizing:border-box;}
-body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height:100vh;display:flex;flex-direction:column;overflow:hidden;}
-
-/* ── HEADER ── */
-.header{flex-shrink:0;background:var(--surface);border-bottom:1px solid var(--border);padding:10px 20px;display:flex;align-items:center;gap:12px;}
-.logo{font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:3px;color:var(--acc);}
-.h-title{font-size:14px;font-weight:700;flex:1;}
-.h-sub{font-size:10px;color:var(--txt2);}
-.live-dot{width:7px;height:7px;border-radius:50%;background:var(--red);animation:blink 1s infinite;display:inline-block;margin-left:4px;}
-@keyframes blink{0%,100%{opacity:1;}50%{opacity:.15;}}
-.h-clock{font-family:'Bebas Neue',sans-serif;font-size:15px;color:var(--txt2);letter-spacing:1px;}
-
-/* ── TABS ── */
-.tabs{flex-shrink:0;background:var(--surface);border-bottom:2px solid var(--border);display:flex;padding:0 20px;gap:0;}
-.tab{padding:10px 18px;font-size:13px;font-weight:600;color:var(--txt2);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-2px;transition:all .15s;white-space:nowrap;}
-.tab:hover{color:var(--txt);}
-.tab.active{color:var(--acc);border-bottom-color:var(--acc);}
-
-/* ── PAGE CONTENT ── */
-.pages{flex:1;overflow:hidden;position:relative;}
-.page{display:none;height:100%;overflow-y:auto;padding:20px;}
-.page.active{display:block;}
-
-/* ── TATAMI COLUMN LAYOUT (main tab) ── */
-.tatami-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;align-items:start;}
-.tatami-col{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
-.col-hdr{padding:8px 14px;background:var(--surface2);border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
-.col-hdr-num{font-family:'Bebas Neue',sans-serif;font-size:15px;letter-spacing:1px;color:var(--txt2);}
-.col-hdr-n{font-size:10px;color:var(--txt3);}
-
-/* rows */
-.row{padding:10px 14px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;}
-.row:last-child{border-bottom:none;}
-.row.row-win{background:rgba(74,232,154,.05);}
-.row.row-live{background:rgba(232,200,74,.05);}
-.rdot{width:7px;height:7px;border-radius:50%;flex-shrink:0;}
-.rdot-win{background:var(--grn);}
-.rdot-live{background:var(--acc);animation:blink .8s infinite;}
-.rnum{font-family:'Bebas Neue',sans-serif;font-size:13px;color:var(--txt3);min-width:18px;text-align:center;}
-.rinfo{flex:1;}
-.rname{font-size:12px;font-weight:700;}
-.rmeta{font-size:10px;color:var(--txt3);margin-top:1px;}
-.rname-win{color:var(--grn);}
-.rname-live{color:var(--acc);}
-.rup-blue{color:#6a9fe0;}.rup-white{color:var(--txt2);}.rup-vs{color:var(--txt3);font-size:10px;margin:0 3px;}
-
-.stage-badge{font-size:9px;font-weight:700;padding:1px 6px;border-radius:3px;white-space:nowrap;flex-shrink:0;}
-.stage-W{background:rgba(232,200,74,.12);color:var(--acc);}
-.stage-R{background:rgba(155,89,182,.12);color:#b07fda;}
-.stage-F{background:rgba(232,74,74,.15);color:#ff8080;}
-
-/* ── CATEGORIES PAGE ── */
-.search-wrap{position:relative;max-width:400px;margin-bottom:16px;}
-.search-input{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px 14px;color:var(--txt);font-family:'Heebo',sans-serif;font-size:13px;outline:none;transition:border-color .15s;}
-.search-input:focus{border-color:var(--acc);}
-.search-drop{display:none;position:absolute;top:calc(100% + 4px);right:0;left:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;z-index:50;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.5);max-height:300px;overflow-y:auto;}
-.drop-item{padding:10px 14px;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;transition:background .12s;}
-.drop-item:last-child{border-bottom:none;}
-.drop-item:hover{background:var(--surface2);}
-
-/* category cards grid — same style as bracket cat cards */
-.cats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;}
-.cat-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;cursor:pointer;transition:all .15s;}
-.cat-card:hover{border-color:var(--acc);background:rgba(232,200,74,.04);}
-.cat-card-name{font-size:15px;font-weight:700;margin-bottom:6px;}
-.cat-card-meta{font-size:11px;color:var(--txt2);margin-bottom:8px;}
-.cat-card-chips{display:flex;flex-wrap:wrap;gap:4px;}
-.chip{background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;cursor:pointer;transition:all .12s;}
-.chip:hover{border-color:var(--acc);color:var(--acc);}
-.method-badge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;margin-right:auto;}
-.mb-w{background:rgba(232,200,74,.12);color:var(--acc);}
-.mb-r{background:rgba(155,89,182,.12);color:#b07fda;}
-.badge-ready{background:rgba(74,232,154,.12);color:var(--grn);font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;}
-.badge-wait{background:rgba(232,74,74,.1);color:var(--red);font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;}
-
-/* ── STATS PAGE ── */
-.stats-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;}
-.club-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;align-items:center;gap:14px;}
-.club-rank{font-family:'Bebas Neue',sans-serif;font-size:32px;color:var(--txt3);min-width:36px;text-align:center;}
-.club-rank.r1{color:#f5c518;}
-.club-rank.r2{color:#c0c0c0;}
-.club-rank.r3{color:#c07840;}
-.club-info{flex:1;}
-.club-name{font-size:15px;font-weight:700;margin-bottom:6px;}
-.medals{display:flex;gap:8px;}
-.medal{display:flex;align-items:center;gap:4px;font-family:'Bebas Neue',sans-serif;font-size:18px;}
-.medal-g{color:#f5c518;}
-.medal-s{color:#c0c0c0;}
-.medal-b{color:#c07840;}
-.medal-lbl{font-size:9px;font-weight:700;color:var(--txt3);letter-spacing:.5px;}
-.medal-wrap{display:flex;flex-direction:column;align-items:center;}
-
-/* ── BRACKET OVERLAY ── */
-#bracket-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.88);z-index:200;flex-direction:column;}
-#bracket-overlay.show{display:flex;}
-.ov-header{height:48px;background:var(--surface);border-bottom:1px solid var(--border);display:flex;align-items:center;padding:0 16px;gap:10px;flex-shrink:0;}
-.ov-title{font-size:14px;font-weight:700;flex:1;}
-.ov-body{flex:1;overflow:auto;padding:20px;}
-.match-row{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 14px;margin-bottom:6px;display:flex;align-items:center;gap:12px;}
-.match-row.highlight{border-color:rgba(232,200,74,.4);}
-.match-row.live{border-color:var(--acc);box-shadow:0 0 0 1px rgba(232,200,74,.25);}
-/* ── read-only bracket tree (same structure as the manager's tree) ── */
-.vt-bar{display:flex;align-items:center;gap:8px;margin-bottom:10px;font-size:12px;color:var(--txt3);}
-.vt-bar button{background:var(--surface2);border:1px solid var(--border);color:var(--txt);border-radius:7px;min-width:34px;height:30px;font-size:16px;font-family:inherit;cursor:pointer;}
-.vt-bar .vt-hint{margin-inline-start:auto;}
-.vt-scroll{overflow:auto;direction:ltr;border:1px solid var(--border);border-radius:12px;background:#0c0d12;-webkit-overflow-scrolling:touch;}
-.vt-canvas{position:relative;}
-.vt-canvas svg{position:absolute;top:0;left:0;pointer-events:none;overflow:visible;}
-.vt-lbl{position:absolute;font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:2px;white-space:nowrap;direction:rtl;}
-.vt-div{position:absolute;left:0;right:0;height:1px;background:linear-gradient(to right,transparent,rgba(155,89,182,.35),transparent);}
-.vt-mu{position:absolute;}
-.vt-tag{position:absolute;top:-16px;left:0;font-size:10px;font-weight:700;color:var(--txt3);white-space:nowrap;direction:rtl;}
-.vt-tag.r{color:#b07fd0;}.vt-tag.f{color:var(--acc);}
-.vt-slot{display:flex;align-items:center;gap:6px;padding:0 8px;background:var(--surface);border:1px solid var(--border);font-size:13px;font-weight:600;direction:rtl;}
-.vt-slot.t{border-radius:6px 6px 0 0;border-bottom:none;}
-.vt-slot.b{border-radius:0 0 6px 6px;}
-.vt-slot.wn{background:rgba(232,200,74,.10);border-color:rgba(232,200,74,.5);}
-.vt-slot.wn .vt-nm{color:var(--acc);font-weight:800;}
-.vt-slot.ls .vt-nm{opacity:.5;}
-.vt-slot.bye{opacity:.35;}
-.vt-slot.me{box-shadow:inset 0 0 0 2px rgba(232,200,74,.85);}
-.vt-bar2{width:4px;height:20px;border-radius:2px;flex-shrink:0;}
-.vt-bar2.bl{background:#2a6fd8;}.vt-bar2.wh{background:#c9ccd6;}
-.vt-nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:right;}
-.vt-nm.unk{opacity:.4;font-weight:400;}
-.vt-sc{font-family:'Bebas Neue',sans-serif;font-size:16px;color:var(--txt2);min-width:26px;text-align:center;direction:ltr;}
-.vt-slot.wn .vt-sc{color:var(--acc);}
-.vt-mu.live .vt-slot{border-color:var(--acc);}
-.vt-foot{font-size:10px;color:var(--txt3);text-align:center;padding-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;direction:rtl;}
-.vt-foot.live{color:var(--acc);font-weight:700;}
-.vt-pl{position:absolute;top:50%;transform:translateY(-50%);font-size:12px;font-weight:700;white-space:nowrap;direction:rtl;}
-/* nicer bracket cards */
-.vb-card{background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:0;margin-bottom:8px;overflow:hidden;transition:border-color .2s;}
-.vb-card.live{border-color:var(--acc);box-shadow:0 0 0 1px rgba(232,200,74,.3);}
-.vb-card.hl{border-color:rgba(232,200,74,.55);}
-.vb-slot{display:flex;align-items:center;gap:8px;padding:9px 12px;font-size:13px;font-weight:600;}
-.vb-slot.win{background:rgba(232,200,74,.10);}
-.vb-slot.win .vb-name{color:var(--acc);font-weight:800;}
-.vb-slot.lose .vb-name{opacity:.55;}
-.vb-slot+.vb-slot{border-top:1px solid var(--border);}
-.vb-dot{width:9px;height:9px;border-radius:50%;flex-shrink:0;}
-.vb-dot.b{background:#2a6fd8;}
-.vb-dot.w{background:#c9ccd6;border:1px solid #888;}
-.vb-name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
-.vb-name.unknown{opacity:.4;font-style:italic;font-weight:500;}
-.vb-sc{font-family:'Bebas Neue',sans-serif;font-size:16px;color:var(--txt2);min-width:22px;text-align:center;}
-.vb-foot{font-size:10px;color:var(--txt3);text-align:center;padding:5px 8px;border-top:1px solid var(--border);letter-spacing:.3px;}
-.vb-foot.live{color:var(--acc);font-weight:700;}
-.vb-stage-h{font-family:'Bebas Neue',sans-serif;font-size:12px;letter-spacing:2px;color:var(--txt3);margin:16px 0 8px;padding-bottom:4px;border-bottom:1px solid var(--border);}
-/* podium */
-.vb-podium{background:linear-gradient(135deg,rgba(232,200,74,.08),rgba(232,200,74,.02));border:1px solid rgba(232,200,74,.3);border-radius:12px;padding:14px 16px;margin-bottom:18px;}
-.vb-podium-h{font-family:'Bebas Neue',sans-serif;font-size:13px;letter-spacing:2px;color:var(--acc);margin-bottom:10px;}
-.vb-medal{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:14px;}
-.vb-medal+.vb-medal{border-top:1px solid rgba(232,200,74,.12);}
-.vb-medal-ic{font-size:20px;width:26px;text-align:center;}
-.vb-medal-name{font-weight:700;}
-.mr-players{flex:1;}
-.mr-player{display:flex;align-items:center;gap:7px;margin-bottom:3px;}
-.mr-player:last-child{margin-bottom:0;}
-.mr-dot-b{width:8px;height:8px;border-radius:50%;background:#0033aa;flex-shrink:0;}
-.mr-dot-w{width:8px;height:8px;border-radius:50%;background:#d0d0d0;flex-shrink:0;}
-.mr-name{font-size:13px;}
-.mr-name.hl{font-weight:800;color:var(--acc);}
-.mr-name.unknown{color:var(--txt3);font-style:italic;}
-.mr-right{display:flex;flex-direction:column;align-items:flex-end;gap:3px;}
-.close-btn{background:var(--surface2);border:1px solid var(--border);color:var(--txt);border-radius:6px;padding:5px 12px;font-family:'Heebo',sans-serif;font-size:12px;cursor:pointer;}
-
-::-webkit-scrollbar{width:5px;height:5px;}
-::-webkit-scrollbar-track{background:var(--bg);}
-::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+:root{--bg:#0e0f13;--surface:#161820;--surface2:#1e2028;--border:#2a2d38;--accent:#e8c84a;--red:#e84a4a;--green:#4ae89a;--text:#f0f0f0;--text2:#8a8fa0;--gold:#f5c518;--silver:#c9ced8;--bronze:#cd7f32;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Heebo',Arial,sans-serif;min-height:100vh;}
+.header{height:54px;display:flex;align-items:center;gap:10px;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);position:sticky;top:0;z-index:20;}
+.logo{font-family:'Bebas Neue',sans-serif;font-size:24px;color:var(--accent);letter-spacing:2px;}
+.h-title{font-weight:700;font-size:15px;}
+.h-comp{color:var(--text2);font-size:13px;}
+.sp{flex:1;}
+.btn{background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;padding:7px 13px;font-family:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;}
+.btn:hover{border-color:#3d4252;}
+.btn-acc{background:var(--accent);border-color:var(--accent);color:#111;}
+.btn-green{background:#1c7a4c;border-color:#239a60;color:#fff;}
+.btn-sm{padding:4px 9px;font-size:12px;}
+.btn-ghost{background:none;}
+.wrap{padding:16px;max-width:1500px;margin:0 auto;}
+#banner{display:none;background:#3a1717;border:1px solid var(--red);color:#ffd0d0;border-radius:10px;padding:12px 16px;margin-bottom:14px;font-size:14px;line-height:1.7;}
+#banner code{background:#000;padding:2px 7px;border-radius:5px;direction:ltr;display:inline-block;color:#fff;}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+.side{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;min-height:260px;}
+.side-title{font-size:20px;font-weight:900;color:var(--accent);margin-bottom:12px;display:flex;align-items:center;gap:8px;}
+.side-title small{font-size:12px;color:var(--text2);font-weight:400;}
+.grp{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:10px;}
+.grp{cursor:grab;}
+.grp.dragging{opacity:.35;}
+.grp.drop-before{box-shadow:0 -4px 0 0 var(--accent);}
+.grp.drop-after{box-shadow:0 4px 0 0 var(--accent);}
+.side.drop-side{border-color:var(--accent);border-style:dashed;}
+.grip{color:#5d6377;font-size:17px;cursor:grab;user-select:none;}
+.grp.cur{border-color:var(--accent);box-shadow:0 0 0 1px rgba(232,200,74,.25);}
+.grp-tag{font-size:11px;letter-spacing:1px;color:var(--text2);font-weight:700;margin-bottom:4px;}
+.grp.cur .grp-tag{color:var(--accent);}
+.grp-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.grp-name{font-size:19px;font-weight:800;cursor:pointer;border-bottom:1px dashed #555;}
+.grp:not(.cur) .grp-name{font-size:15px;}
+.grp-tools{margin-right:auto;display:flex;gap:4px;}
+.row{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid var(--border);}
+.pl{flex:0 0 28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:14px;color:#111;}
+.pl1{background:var(--gold);}.pl2{background:var(--silver);}.pl3{background:var(--bronze);}
+.nm{font-weight:700;font-size:16px;}
+.club{color:var(--text2);font-size:12px;}
+.row.miss .nm{text-decoration:line-through;color:var(--text2);}
+.miss-btn{margin-right:auto;}
+.miss-btn.on{background:#5a2323;border-color:var(--red);color:#ffd0d0;}
+.grp:not(.cur) .row{padding:3px 0;}
+.grp:not(.cur) .nm{font-size:13px;font-weight:600;}
+.grp:not(.cur) .pl{flex-basis:20px;height:20px;font-size:11px;}
+.acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;}
+.acts .btn{flex:1;padding:11px;font-size:15px;}
+.empty{color:var(--text2);text-align:center;padding:26px 10px;font-size:14px;}
+.lower{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:16px;}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;}
+.card h3{font-size:15px;margin-bottom:10px;}
+.li{display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid var(--border);font-size:13px;}
+.li:first-of-type{border-top:none;}
+.li .g{color:var(--text2);font-size:12px;}
+.li .btn{margin-right:auto;}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#222634;border:1px solid var(--border);padding:10px 20px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;}
+#toast.show{opacity:1;}
+@media(max-width:900px){.cols,.lower{grid-template-columns:1fr;}}
 </style>
 </head>
 <body>
-
-<!-- HEADER -->
 <div class="header">
   <div class="logo">JUDO</div>
-  <div>
-    <div class="h-title" id="h-title">תחרות ג'ודו <span class="live-dot"></span></div>
-    <div class="h-sub" id="h-sub"></div>
-  </div>
-  <div style="flex:1"></div>
-  <div class="h-clock" id="h-clock"></div>
+  <div class="h-title">🏆 פודיום</div>
+  <div class="h-comp" id="h-comp"></div>
+  <div class="sp"></div>
+  <button class="btn btn-sm" onclick="sync(true)">⟳ רענן תוצאות</button>
+  <button class="btn btn-sm" onclick="copyLink()">📋 העתק לינק לקהל</button>
+  <button class="btn btn-sm btn-acc" onclick="openView()">📺 פתח תצוגת קהל</button>
+  <button class="btn btn-sm" onclick="location.href='index.html'">← ניהול</button>
 </div>
 
-<!-- TABS -->
-<div class="tabs">
-  <div class="tab active" onclick="switchTab('main',this)">🏠 קרבות</div>
-  <div class="tab" onclick="switchTab('cats',this)">🏷️ קטגוריות</div>
-  <div class="tab" onclick="switchTab('stats',this)">🏆 סטטיסטיקה</div>
+<div class="wrap">
+  <div id="banner"></div>
+  <div class="cols">
+    <div class="side" ondragover="sOver(event)" ondragleave="sLeave(event)" ondrop="sDrop(event,'right')"><div class="side-title">פודיום ימין <small id="cnt-right"></small></div><div id="q-right"></div></div>
+    <div class="side" ondragover="sOver(event)" ondragleave="sLeave(event)" ondrop="sDrop(event,'left')"><div class="side-title">פודיום שמאל <small id="cnt-left"></small></div><div id="q-left"></div></div>
+  </div>
+  <div class="lower">
+    <div class="card"><h3>🚫 לא קיבלו מדליה <span class="g" id="cnt-miss"></span></h3><div id="l-miss"></div></div>
+    <div class="card"><h3>✅ קטגוריות שסיימו טקס</h3><div id="l-done"></div></div>
+    <div class="card"><h3>⏳ קטגוריות שעדיין מתחרות</h3><div id="l-wait"></div></div>
+  </div>
 </div>
-
-<!-- PAGES -->
-<div class="pages">
-
-  <!-- MAIN: matches by tatami -->
-  <div class="page active" id="page-main">
-    <div class="tatami-grid" id="tatami-grid"></div>
-  </div>
-
-  <!-- CATEGORIES -->
-  <div class="page" id="page-cats">
-    <div class="search-wrap">
-      <input class="search-input" type="text" placeholder="🔍 חיפוש לפי שם שחקן..." oninput="searchComp(this.value)" id="search-inp">
-      <div class="search-drop" id="search-drop"></div>
-    </div>
-    <div class="cats-grid" id="cats-grid"></div>
-  </div>
-
-  <!-- STATS -->
-  <div class="page" id="page-stats">
-    <div style="margin-bottom:16px;font-size:13px;color:var(--txt2)">מדליות לפי מועדון</div>
-    <table id="stats-table" style="width:100%;max-width:700px;border-collapse:collapse;">
-      <thead>
-        <tr style="border-bottom:2px solid var(--border);">
-          <th style="padding:8px 12px;text-align:right;font-size:11px;font-weight:700;color:var(--txt3);letter-spacing:.5px;">#</th>
-          <th style="padding:8px 12px;text-align:right;font-size:11px;font-weight:700;color:var(--txt3);letter-spacing:.5px;">מועדון</th>
-          <th style="padding:8px 12px;text-align:center;font-size:13px;">🥇</th>
-          <th style="padding:8px 12px;text-align:center;font-size:13px;">🥈</th>
-          <th style="padding:8px 12px;text-align:center;font-size:13px;">🥉</th>
-          <th style="padding:8px 12px;text-align:center;font-size:11px;font-weight:700;color:var(--txt3);">סה"כ</th>
-        </tr>
-      </thead>
-      <tbody id="stats-tbody"></tbody>
-    </table>
-  </div>
-
-</div>
-
-<!-- BRACKET OVERLAY -->
-<div id="bracket-overlay">
-  <div class="ov-header">
-    <div class="ov-title" id="ov-title">עץ תחרות</div>
-    <button class="close-btn" onclick="closeBracket()">✕ סגור</button>
-  </div>
-  <div class="ov-body" id="ov-body"></div>
-</div>
+<div id="toast"></div>
 
 <script>
-// ═══════════════════════════
-// DEMO DATA
-// ═══════════════════════════
-const COMP={name:"",date:""};
+// ════════════════════════════════════════════════════════════
+// PODIUM — control screen
+// State lives in competitions.podium (jsonb) so the audience page
+// (podium-view.html, read-only) shows the same thing on any device.
+// ════════════════════════════════════════════════════════════
+const compId = new URLSearchParams(location.search).get('comp') || localStorage.getItem('judo_active_comp');
+let ST = null;          // podium state
+let CATS = [];          // categories from DB
+let WAITING = [];       // names of categories still competing
+let busy = false;
 
-const TATAMI=[];
-let STATE={competition:{name:"",date:""},tatami:[]};
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(t){ const el=document.getElementById('toast'); el.textContent=t; el.classList.add('show'); clearTimeout(toast._t); toast._t=setTimeout(()=>el.classList.remove('show'),2200); }
+function banner(html){ const b=document.getElementById('banner'); b.innerHTML=html||''; b.style.display=html?'block':'none'; }
 
-// Categories with full competitor list
-const CATEGORIES=[];
-
-// Results for stats
-const RESULTS=[];
-
-// ═══════════════════════════
-// HELPERS
-// ═══════════════════════════
-const STAGE_INFO = {
-  'eighth':      {lbl:'שמינית גמר',          type:'W'},
-  'quarter':     {lbl:'רבע גמר',              type:'W'},
-  'semi':        {lbl:'חצי גמר',              type:'W'},
-  'final':       {lbl:'גמר',                  type:'F'},
-  'rep_eighth':  {lbl:'שמינית גמר ניחומים',   type:'R'},
-  'rep_quarter': {lbl:'רבע גמר ניחומים',      type:'R'},
-  'rep_semi':    {lbl:'חצי גמר ניחומים',      type:'R'},
-  'rep_bronze':  {lbl:'מקום 3',               type:'R'},
-  'rep_final':   {lbl:'גמר ניחומים',          type:'R'},
-  'league':      {lbl:'ליגה',                  type:'W'},
-};
-const si = s => STAGE_INFO[s] || {lbl:s, type:'W'};
-
-function compStr(name, role, ref){
-  if(name) return {known:true, text:name};
-  if(!ref) return {known:false, text:'?'};
-  const r = role==='loser'?'מפסיד':'מנצח';
-  return {known:false, text:`${r} #${ref}`};
+function normState(p){
+  p = (p && typeof p==='object') ? p : {};
+  return { v:1, right:[...(p.right||[])], left:[...(p.left||[])], names:{...(p.names||{})},
+           done:[...(p.done||[])], missing:[...(p.missing||[])], marks:{...(p.marks||{})}, snap:{...(p.snap||{})} };
 }
 
-function stageBadgeHTML(s){
-  const {lbl,type}=si(s);
-  return `<span class="stage-badge stage-${type}">${lbl}</span>`;
-}
-
-// ═══════════════════════════
-// TAB SWITCHING
-// ═══════════════════════════
-function switchTab(id, el){
-  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
-  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-  el.classList.add('active');
-  document.getElementById('page-'+id).classList.add('active');
-  if(id==='cats') renderCats();
-  if(id==='stats') renderStats();
-}
-
-// ═══════════════════════════
-// MAIN TAB — tatami columns
-// ═══════════════════════════
-function renderMain(){
-  document.getElementById('tatami-grid').innerHTML = TATAMI.map(t => {
-    let rows = '';
-    let count = (t.active?1:0) + t.upcoming.length;
-
-    // green: last winner
-    if(t.lastWinner){
-      const lw=t.lastWinner;
-      rows+=`<div class="row row-win">
-        <div class="rdot rdot-win"></div>
-        <div class="rinfo">
-          <div class="rname rname-win">✓ ${lw.name}</div>
-          <div class="rmeta">${lw.category} · ${lw.how}</div>
-        </div>
-      </div>`;
-    }
-
-    // yellow: active
-    if(t.active){
-      const a=t.active;
-      rows+=`<div class="row row-live">
-        <div class="rdot rdot-live"></div>
-        <div class="rinfo" style="flex:1">
-          <div class="rname rname-live">
-            <span class="rup-blue">${a.blue}</span>
-            <span class="rup-vs">מול</span>
-            <span class="rup-white">${a.white}</span>
-          </div>
-          <div class="rmeta">${a.category} · ${si(a.stage).lbl} · קרב #${a.matchNum}</div>
-        </div>
-        ${stageBadgeHTML(a.stage)}
-      </div>`;
-    }
-
-    // upcoming rows
-    t.upcoming.forEach((u,i)=>{
-      const b=compStr(u.blue,u.bRole,u.bRef);
-      const w=compStr(u.white,u.wRole,u.wRef);
-      rows+=`<div class="row">
-        <div class="rnum">${i+1+(t.active?1:0)}</div>
-        <div class="rinfo" style="flex:1">
-          <div style="font-size:12px;font-weight:600;display:flex;align-items:center;flex-wrap:wrap;">
-            <span class="${b.known?'rup-blue':''}" style="${!b.known?'color:var(--txt3)':''}">${b.text}</span>
-            <span class="rup-vs">מול</span>
-            <span class="${w.known?'rup-white':''}" style="${!w.known?'color:var(--txt3)':''}">${w.text}</span>
-          </div>
-          <div class="rmeta">${u.category} · ${si(u.stage).lbl} · קרב #${u.matchNum}</div>
-        </div>
-        ${stageBadgeHTML(u.stage)}
-      </div>`;
-    });
-
-    if(!t.active && !t.upcoming.length && !t.lastWinner){
-      rows='<div style="padding:18px;text-align:center;font-size:12px;color:var(--txt3)">ממתין לקרב הבא</div>';
-    }
-
-    return `<div class="tatami-col">
-      <div class="col-hdr">
-        <div class="col-hdr-num">מזרן ${t.id}</div>
-        <div class="col-hdr-n">${count} קרבות ממתינים</div>
-      </div>
-      ${rows}
-    </div>`;
-  }).join('');
-}
-
-// ═══════════════════════════
-// CATEGORIES TAB
-// ═══════════════════════════
-function renderCats(filter=''){
-  const fl=filter.toLowerCase();
-  const grid=document.getElementById('cats-grid');
-
-  let cats=CATEGORIES;
-  if(fl){
-    // highlight categories that contain matching competitors
-    cats=CATEGORIES.filter(c=>c.comps.some(n=>n.toLowerCase().includes(fl)));
-  }
-
-  grid.innerHTML=cats.map(cat=>{
-    const compsToShow=fl
-      ? cat.comps.filter(n=>n.toLowerCase().includes(fl))
-      : cat.comps;
-    const method=cat.method==='league'
-      ?'<span class="method-badge mb-r">ליגה</span>'
-      :'<span class="method-badge mb-w">נוקאאוט</span>';
-    const readyBadge=cat.status==='live'
-      ?'<span class="badge-ready">פעיל</span>'
-      :'<span class="badge-wait">ממתין</span>';
-
-    const chips=compsToShow.map(n=>{
-      const isMatch=fl&&n.toLowerCase().includes(fl);
-      return `<div class="chip" onclick="openBracket('${n}','${cat.name}')"
-        style="${isMatch?'border-color:var(--acc);color:var(--acc);background:rgba(232,200,74,.07)':''}"
-      >${n}</div>`;
-    }).join('');
-
-    return `<div class="cat-card" onclick="openBracket(null,'${cat.name}')">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
-        <div class="cat-card-name">${cat.name}</div>
-        ${method}${readyBadge}
-      </div>
-      <div class="cat-card-meta">${cat.comps.length} מתחרים</div>
-      <div class="cat-card-chips">${chips}</div>
-    </div>`;
-  }).join('');
-}
-
-function searchComp(val){
-  const drop=document.getElementById('search-drop');
-  if(!val.trim()){drop.style.display='none';renderCats('');return;}
-  renderCats(val);
-  const q=val.toLowerCase();
-  const matches=[];
-  CATEGORIES.forEach(cat=>{
-    cat.comps.filter(n=>n.toLowerCase().includes(q))
-      .forEach(n=>matches.push({name:n,cat:cat.name}));
-  });
-  if(!matches.length){drop.style.display='none';return;}
-  drop.innerHTML=matches.map(m=>`
-    <div class="drop-item" onclick="openBracket('${m.name}','${m.cat}')">
-      <div>
-        <div style="font-size:13px;font-weight:600">${m.name}</div>
-        <div style="font-size:10px;color:var(--txt2)">${m.cat}</div>
-      </div>
-      <div style="font-size:11px;color:var(--acc)">עץ →</div>
-    </div>`).join('');
-  drop.style.display='block';
-}
-
-document.addEventListener('click',e=>{
-  if(!document.querySelector('.search-wrap').contains(e.target))
-    document.getElementById('search-drop').style.display='none';
-});
-
-// ═══════════════════════════
-// STATS TAB
-// ═══════════════════════════
-function renderStats(){
-  const clubs={};
-  RESULTS.forEach(r=>{
-    if(!clubs[r.club]) clubs[r.club]={name:r.club,g:0,s:0,b:0};
-    if(r.place===1) clubs[r.club].g++;
-    else if(r.place===2) clubs[r.club].s++;
-    else if(r.place===3) clubs[r.club].b++;
-  });
-  const sorted=Object.values(clubs).sort((a,b)=>b.g-a.g||b.s-a.s||b.b-a.b);
-
-  const rankColor=r=>r===1?'#f5c518':r===2?'#c0c0c0':r===3?'#c07840':'var(--txt3)';
-  const numStyle="font-family:'Bebas Neue',sans-serif;font-size:20px;text-align:center;";
-
-  document.getElementById('stats-tbody').innerHTML=sorted.map((c,i)=>{
-    const rk=i+1;
-    const rowBg=rk<=3?`background:rgba(255,255,255,.02)`:'';
-    return `<tr style="border-bottom:1px solid var(--border);${rowBg}">
-      <td style="padding:10px 12px;${numStyle}color:${rankColor(rk)}">${rk}</td>
-      <td style="padding:10px 12px;font-size:14px;font-weight:700;">${c.name}</td>
-      <td style="${numStyle}color:#f5c518;padding:10px 8px;">${c.g}</td>
-      <td style="${numStyle}color:#c0c0c0;padding:10px 8px;">${c.s}</td>
-      <td style="${numStyle}color:#c07840;padding:10px 8px;">${c.b}</td>
-      <td style="${numStyle}color:var(--txt2);padding:10px 8px;">${c.g+c.s+c.b}</td>
-    </tr>`;
-  }).join('');
-}
-
-// ═══════════════════════════
-// BRACKET OVERLAY
-// ═══════════════════════════
-let _openBracketCat=null, _openBracketPlayer=null;
-function openBracket(playerName, catName){
-  _openBracketCat=catName; _openBracketPlayer=playerName;
-  document.getElementById('search-drop').style.display='none';
-  const cat=CATEGORIES.find(c=>c.name===catName);
-  document.getElementById('ov-title').textContent = playerName ? `${playerName} — ${catName}` : catName;
-
-  const matches=(cat&&cat.matches)?cat.matches.slice():[];
-  if(!matches.length){
-    document.getElementById('ov-body').innerHTML='<div style="color:var(--txt3);text-align:center;padding:40px">העץ עדיין לא נבנה</div>';
-    document.getElementById('bracket-overlay').classList.add('show');
-    return;
-  }
-
-  let html='';
-
-  // ── Podium (medals) if we can determine them ──
-  const podium=computePlaces(matches, cat.method==='league');
-  if(podium.length){
-    html+='<div class="vb-podium"><div class="vb-podium-h">🏆 מדליות</div>';
-    const ic={1:'🥇',2:'🥈',3:'🥉'};
-    podium.forEach(p=>{
-      html+=`<div class="vb-medal"><div class="vb-medal-ic">${ic[p.place]||p.place}</div>
-        <div class="vb-medal-name">${p.name}</div></div>`;
-    });
-    html+='</div>';
-  }
-
-  const isLeague=cat.method==='league';
+// ── placements: same logic as the medals export in index.html ──
+function calcPlaces(matches, comps, isLeague, catId){
+  const places = [];
   if(isLeague){
-    html+='<div class="vb-stage-h">כל הקרבות</div>';
-    matches.sort((a,b)=>(a.order??999)-(b.order??999)||(a.matchNum||0)-(b.matchNum||0));
-    matches.forEach(m=>{ html+=vbCard(m,playerName); });
-  } else if(vtSize(matches)||vtSingle(matches)){
-    html+=vtTree(matches, playerName);
+    const allDone = matches.every(m=>m.status==='done');
+    if(!allDone) return places;
+    const scores={};
+    comps.forEach(c=>scores[c.id]={comp:c,pts:0,wins:0});
+    matches.forEach(m=>{
+      if(m.status!=='done') return;
+      const wComp=comps.find(c=>c.id===m.winner_id);
+      if(wComp){scores[wComp.id].pts+=2;scores[wComp.id].wins++;}
+    });
+    const sorted=Object.values(scores).sort((a,b)=>b.pts-a.pts||b.wins-a.wins);
+    let manual={};
+    try{ manual=JSON.parse(localStorage.getItem('judo_league_places_'+catId)||'{}'); }catch(e){}
+    if(Object.keys(manual).length){
+      sorted.sort((a,b)=>(manual[a.comp.id]||99)-(manual[b.comp.id]||99)||b.pts-a.pts);
+      sorted.forEach((s,i)=>places.push({place:manual[s.comp.id]||i+1,comp:s.comp}));
+    } else {
+      sorted.forEach((s,i)=>places.push({place:i+1,comp:s.comp}));
+    }
   } else {
-    // group by stage text, in a sensible order
-    const ORDER=['1/16','שמינית גמר','רבע גמר','חצי גמר','גמר','מקום 3','מקום 5','מקום 7'];
-    const grouped={};
-    matches.forEach(m=>{ const k=m.stage||'קרב'; (grouped[k]||(grouped[k]=[])).push(m); });
-    const keys=[
-      ...ORDER.filter(s=>grouped[s]),
-      ...Object.keys(grouped).filter(k=>!ORDER.includes(k))
-    ];
-    keys.forEach(s=>{
-      html+=`<div class="vb-stage-h">${s}</div>`;
-      grouped[s].sort((a,b)=>(a.matchNum||0)-(b.matchNum||0));
-      grouped[s].forEach(m=>{ html+=vbCard(m,playerName); });
+    const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done');
+    if(fin){
+      const wComp=comps.find(c=>c.id===fin.winner_id);
+      const lComp=comps.find(c=>c.id!==fin.winner_id&&(c.id===fin.blue_id||c.id===fin.white_id));
+      if(wComp) places.push({place:1,comp:wComp});
+      if(lComp) places.push({place:2,comp:lComp});
+    }
+    matches.filter(m=>m.win_reason!=='bye'&&m.status==='done')
+      .filter(m=>{
+        const rMs=matches.filter(x=>x.stage_type==='R'&&x.status==='done').sort((a,b)=>b.match_num-a.match_num);
+        return rMs[0]&&m.id===rMs[0].id||rMs[1]&&m.id===rMs[1].id;
+      }).forEach(m=>{
+        const wComp=comps.find(c=>c.id===m.winner_id);
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(wComp&&!places.find(p=>p.comp?.id===wComp.id)) places.push({place:3,comp:wComp});
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:5,comp:lComp});
+      });
+    // Straight knockout (champion of champions — no consolation matches): both semi-final losers are 3rd
+    if(!matches.some(m=>m.stage_type==='R'||m.stage_type==='L')){
+      matches.filter(m=>m.stage==='חצי גמר'&&m.status==='done'&&m.win_reason!=='bye'&&m.winner_id).forEach(m=>{
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:3,comp:lComp});
+      });
+    }
+  }
+  if(comps.length<=6 && places.length){
+    const seen=new Set(places.map(p=>p.comp?.id));
+    places.forEach(p=>{ if(p.place>2) p.place=3; });
+    comps.forEach(cp=>{
+      if(seen.has(cp.id)) return;
+      const fought=matches.some(m=>m.win_reason!=='bye'&&(m.blue_id===cp.id||m.white_id===cp.id));
+      if(fought) places.push({place:3,comp:cp});
     });
   }
+  try{
+    const koManual=JSON.parse(localStorage.getItem('judo_ko_places_'+catId)||'{}');
+    if(Object.keys(koManual).length){
+      places.forEach(p=>{ if(p.comp&&koManual[p.comp.id]!=null) p.place=koManual[p.comp.id]; });
+    }
+  }catch(e){}
+  return places;
+}
 
-  const body=document.getElementById('ov-body'), ovl=document.getElementById('bracket-overlay');
-  const same=ovl.classList.contains('show')&&body.dataset.cat===catName;
-  const sc0=body.querySelector('.vt-scroll'), keepTop=body.scrollTop, keepLeft=sc0?sc0.scrollLeft:0;
-  html=html||'<div style="color:var(--txt3);text-align:center;padding:40px">אין מידע</div>';
-  if(!same||body._html!==html){
-    body.innerHTML=html; body._html=html; body.dataset.cat=catName;
-    const sc1=body.querySelector('.vt-scroll');
-    if(same){ body.scrollTop=keepTop; if(sc1) sc1.scrollLeft=keepLeft; }   // live refresh: stay where the viewer was
-    else { body.scrollTop=0; }
-  }
-  ovl.classList.add('show');
+// A category goes to the podium only when all its real fights are over and there is a winner
+function catResult(cat){
+  if(cat.method==='offline') return null;
+  const ms=cat.matches||[], comps=cat.competitors||[];
+  if(!ms.some(m=>m.status==='done'&&m.winner_id&&m.win_reason!=='bye')) return null;
+  const open=ms.some(m=>['pending','live','suspended'].includes(m.status)&&m.blue_id&&m.white_id&&m.win_reason!=='bye');
+  if(open) return null;
+  const places=calcPlaces(ms,comps,cat.method==='league'||ms.some(m=>m.stage_type==='L'),cat.id)
+    .filter(p=>p.comp&&p.place>=1&&p.place<=3)
+    .sort((a,b)=>a.place-b.place||String(a.comp.name).localeCompare(String(b.comp.name),'he'))
+    .map(p=>({place:p.place,id:p.comp.id,name:p.comp.name||'',club:p.comp.club||''}));
+  if(!places.some(p=>p.place===1)) return null;
+  const finishedAt=ms.reduce((mx,m)=>{ const t=m.updated_at?Date.parse(m.updated_at):0; return t>mx?t:mx; },0);
+  return {places, finishedAt};
 }
 
-// ═══════════════════════════
-// READ-ONLY BRACKET TREE
-// Same structure, wiring and layout as the manager's tree (bracket.html),
-// drawn from the saved matches. Nothing here can change data.
-// ═══════════════════════════
-const VT={SW:190,SH:32,CW:245,VG:32,PX:20,PY:44,REP_GAP:64};
-VT.MH=VT.SH*2;
-let _vtZoom=(window.innerWidth<700)?0.8:1;
-function vtZoom(d){
-  _vtZoom=d===0?1:Math.min(1.6,Math.max(0.4,+(_vtZoom+d*0.1).toFixed(1)));
-  document.querySelectorAll('.vt-canvas').forEach(c=>c.style.zoom=_vtZoom);
-  const body=document.getElementById('ov-body'); if(body) body._html=null;
+async function loadComp(){
+  const rows=await supa('GET',`competitions?id=eq.${compId}&select=id,name,podium`);
+  return rows?.[0]||null;
 }
-// bracket size from the number of matches the tree was built with (4 / 8 / 16 competitors)
-// Straight knockout (champion of champions): only winners-bracket matches, 1/3/7/15 of them
-function vtSingle(matches){
-  if(!matches.length||matches.some(m=>m.stageType!=='W'&&m.stageType!=='F')) return 0;
-  const n=matches.reduce((mx,m)=>Math.max(mx,m.matchNum||0),0);
-  return n===1?2:n===3?4:n===7?8:n===15?16:0;
-}
-function vtSkeletonSE(sz){
-  const ms=[], cols=[], nwc=Math.log2(sz);
-  for(let col=0;col<nwc;col++){
-    const arr=[];
-    for(let i=0;i<sz/Math.pow(2,col+1);i++){ const m={id:ms.length+1,type:col===nwc-1?'F':'W',wcol:col,wTo:null,lTo:null,place:null,x:0,y:0}; arr.push(m); ms.push(m); }
-    cols.push(arr);
-  }
-  for(let col=0;col<nwc-1;col++) cols[col].forEach((m,i)=>{ m.wTo={id:cols[col+1][Math.floor(i/2)].id,s:i%2===0?'blue':'white'}; });
-  cols[nwc-1][0].place='final';
-  return ms;
-}
-function vtSize(matches){
-  const n=matches.reduce((mx,m)=>Math.max(mx,m.matchNum||0),0);
-  return n===4?4:n===11?8:n===27?16:0;
-}
-function vtSkeleton(sz){
-  const nwc=Math.log2(sz), ms=[];
-  const W=col=>ms.push({id:ms.length+1,type:col===nwc-1?'F':'W',wcol:col,wTo:null,lTo:null,place:null,x:0,y:0});
-  const R=()=>ms.push({id:ms.length+1,type:'R',wcol:null,wTo:null,lTo:null,place:null,x:0,y:0});
-  const lk=(i,wt,lt)=>{ const m=ms[i-1]; if(wt)m.wTo={id:wt[0],s:wt[1]}; if(lt)m.lTo={id:lt[0],s:lt[1]}; };
-  const rep=(fn,n)=>{ for(let i=0;i<n;i++) fn(); };
-  if(sz===4){
-    W(0);W(0);R();W(1);
-    lk(1,[4,'blue'],[3,'blue']); lk(2,[4,'white'],[3,'white']);
-    ms[2].place='3rd'; ms[3].place='final';
-  } else if(sz===8){
-    rep(()=>W(0),4); rep(R,2); rep(()=>W(1),2); rep(R,2); W(2);
-    lk(1,[7,'blue'],[5,'blue']); lk(2,[7,'white'],[5,'white']);
-    lk(3,[8,'blue'],[6,'blue']); lk(4,[8,'white'],[6,'white']);
-    lk(5,[9,'white']); lk(6,[10,'blue']);
-    lk(7,[11,'blue'],[10,'white']); lk(8,[11,'white'],[9,'blue']);
-    ms[8].place='3rd'; ms[9].place='3rd'; ms[10].place='final';
-  } else {
-    rep(()=>W(0),8); rep(R,4); rep(()=>W(1),4); rep(R,4); rep(()=>W(2),2); rep(R,2); W(3); rep(R,2);
-    lk(1,[13,'blue'],[9,'blue']);   lk(2,[13,'white'],[9,'white']);
-    lk(3,[14,'blue'],[10,'blue']);  lk(4,[14,'white'],[10,'white']);
-    lk(5,[15,'blue'],[11,'blue']);  lk(6,[15,'white'],[11,'white']);
-    lk(7,[16,'blue'],[12,'blue']);  lk(8,[16,'white'],[12,'white']);
-    lk(13,[21,'blue'],[20,'blue']); lk(14,[21,'white'],[19,'blue']);
-    lk(15,[22,'blue'],[18,'blue']); lk(16,[22,'white'],[17,'blue']);
-    lk(9,[17,'white']); lk(10,[18,'white']); lk(11,[19,'white']); lk(12,[20,'white']);
-    lk(17,[23,'blue']); lk(18,[23,'white']); lk(19,[24,'blue']); lk(20,[24,'white']);
-    lk(21,[25,'blue'],[27,'white']); lk(22,[25,'white'],[26,'blue']);
-    lk(23,[26,'white']); lk(24,[27,'blue']);
-    ms[24].place='final'; ms[25].place='3rd'; ms[26].place='3rd';
-  }
-  return ms;
-}
-function vtLayout(ms){
-  const {MH,CW,VG,PX,PY,REP_GAP}=VT;
-  const wMs=ms.filter(m=>m.type!=='R'), rMs=ms.filter(m=>m.type==='R');
-  const byC={}; wMs.forEach(m=>{(byC[m.wcol]||(byC[m.wcol]=[])).push(m);});
-  const cols=Object.keys(byC).map(Number).sort((a,b)=>a-b);
-  (byC[0]||[]).forEach((m,i)=>{ m.x=PX; m.y=PY+i*(MH+VG); });
-  for(let ci=1;ci<cols.length;ci++){
-    (byC[cols[ci]]||[]).forEach(m=>{
-      m.x=PX+ci*CW;
-      const f=wMs.filter(x=>x.wTo&&x.wTo.id===m.id);
-      m.y=f.length===2?(f[0].y+f[1].y)/2:(f.length===1?f[0].y:PY);
-    });
-  }
-  if(!rMs.length) return null;
-  const repY=Math.max(...wMs.map(m=>m.y+MH))+REP_GAP, RY0=repY+34;
-  rMs.forEach((m,i)=>{ m.x=PX; m.y=RY0+i*(MH+VG); });
-  for(let pass=0;pass<3;pass++){
-    rMs.forEach(m=>{
-      const f=ms.filter(x=>x.id!==m.id&&((x.wTo&&x.wTo.id===m.id)||(x.lTo&&x.lTo.id===m.id)));
-      if(!f.length) return;
-      m.x=Math.max(...f.map(x=>x.x))+CW;
-      if(f.length>=2){ const ys=f.map(x=>x.y+MH/2); m.y=(Math.min(...ys)+Math.max(...ys))/2-MH/2; }
-      else m.y=f[0].y;
-      if(m.y<RY0) m.y=RY0;
-    });
-  }
-  const byX={}; rMs.forEach(m=>{ const k=Math.round(m.x); (byX[k]||(byX[k]=[])).push(m); });
-  Object.values(byX).forEach(g=>{ g.sort((a,b)=>a.y-b.y); for(let i=1;i<g.length;i++){ const need=g[i-1].y+MH+VG; if(g[i].y<need) g[i].y=need; } });
-  return repY;
-}
-function vtTree(matches, playerName){
-  const {SW,SH,MH,PX}=VT;
-  const e=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const single=vtSingle(matches), sz=single||vtSize(matches), ms=single?vtSkeletonSE(sz):vtSkeleton(sz);
-  const byNum={}; matches.forEach(m=>{ byNum[m.matchNum]=m; });
-  ms.forEach(m=>{
-    m.d=byNum[m.id]||{};
-    m.bye=m.d.status==='bye'||m.d.reason==='bye';
-    if(m.bye&&m.wcol===0) m.lTo=null;        // a BYE has no loser to send to the consolation side
+
+// Merge fresh results into the state: add newly finished categories, refresh snapshots
+function mergeResults(st){
+  const byId={}; CATS.forEach(c=>byId[c.id]=c);
+  const results={}; WAITING=[];
+  CATS.forEach(c=>{ const r=catResult(c); if(r) results[c.id]=r; else if(c.method!=='offline'&&(c.competitors||[]).length) WAITING.push(c.name); });
+  // drop categories that were deleted
+  ['right','left'].forEach(s=>{ st[s]=st[s].filter(id=>byId[id]); });
+  const doneIds=new Set(st.done.map(d=>d.catId));
+  const queued=new Set([...st.right,...st.left]);
+  // newly finished → shorter queue (right first), in order of finishing
+  Object.keys(results).filter(id=>!queued.has(id)&&!doneIds.has(id))
+    .sort((a,b)=>results[a].finishedAt-results[b].finishedAt)
+    .forEach(id=>{ (st.right.length<=st.left.length?st.right:st.left).push(id); });
+  // snapshots for everything in the queues (the audience page renders from these)
+  const snap={};
+  [...st.right,...st.left].forEach(id=>{
+    const nm=st.names[id]||byId[id]?.name||'';
+    if(results[id]) snap[id]={name:nm,places:results[id].places};
+    else if(st.snap[id]) snap[id]={...st.snap[id],name:nm};
+    else snap[id]={name:nm,places:[]};
   });
-  const repY=vtLayout(ms);
-  const W=Math.max(...ms.map(m=>m.x))+SW+110, H=Math.max(...ms.map(m=>m.y))+MH+40;
-
-  let svg='';
-  const line=(m,to,color,dash)=>{
-    const t=ms.find(x=>x.id===to.id); if(!t) return;
-    const x1=m.x+SW, y1=m.y+MH/2, x2=t.x, y2=t.y+(to.s==='blue'?SH/2:SH+SH/2), mx=(x1+x2)/2;
-    svg+=`<path d="M${x1} ${y1} H${mx} V${y2} H${x2}" fill="none" stroke="${color}" stroke-width="${dash?1:1.5}" ${dash?'stroke-dasharray="4 3"':''} opacity=".5"/><circle cx="${x1}" cy="${y1}" r="2.5" fill="${color}" opacity=".6"/>`;
-  };
-  ms.forEach(m=>{ if(m.wTo) line(m,m.wTo,'#e8c84a',false); if(m.lTo) line(m,m.lTo,'#9b59b6',true); });
-
-  let cards='';
-  ms.forEach(m=>{
-    const d=m.d, done=d.status==='done'&&d.winnerSide&&!m.bye, live=d.status==='live';
-    const sc=d.score||{};
-    const slot=(side,pos)=>{
-      const name=side==='blue'?d.blue:d.white;
-      const win=(done||m.bye)&&d.winnerSide===side, lose=done&&d.winnerSide!==side;
-      const score=done?`${sc[side==='blue'?'bI':'wI']??''}${sc[side==='blue'?'bW':'wW']??''}${sc[side==='blue'?'bY':'wY']??''}`:'';
-      const me=playerName&&name===playerName;
-      return `<div class="vt-slot ${pos}${win&&!m.bye?' wn':''}${lose?' ls':''}${m.bye&&!name?' bye':''}${me?' me':''}" style="height:${SH}px">
-        <div class="vt-bar2 ${side==='blue'?'bl':'wh'}"></div>
-        <div class="vt-nm${name?'':' unk'}">${name?e(name):(m.bye?'ללא יריב':'—')}</div>
-        ${score!==''?`<div class="vt-sc">${score}</div>`:''}</div>`;
-    };
-    const stage=d.stage||(m.type==='R'?'ניחומים':'');
-    const foot=live?'<div class="vt-foot live">● קרב פעיל עכשיו</div>':(done&&d.reason?`<div class="vt-foot">${e(d.reason)}</div>`:'');
-    const pl=m.place==='final'?`<div class="vt-pl" style="left:${SW+10}px;color:var(--acc)">🥇 אלוף</div>`
-            :m.place==='3rd'?`<div class="vt-pl" style="left:${SW+10}px;color:#c07840">🥉 מקום 3</div>`:'';
-    cards+=`<div class="vt-mu${live?' live':''}" style="left:${m.x}px;top:${m.y}px;width:${SW}px">
-      <div class="vt-tag${m.type==='R'?' r':''}${m.place==='final'?' f':''}">#${m.id} ${e(stage)}</div>
-      ${slot('blue','t')}${slot('white','b')}${foot}${pl}</div>`;
-  });
-
-  const labels=`<div class="vt-lbl" style="left:${PX}px;top:6px;color:rgba(232,200,74,.7)">בית ראשי</div>`+
-    (repY?`<div class="vt-div" style="top:${repY-8}px"></div><div class="vt-lbl" style="left:${PX}px;top:${repY}px;color:rgba(176,127,208,.85)">בית ניחומים</div>`:'');
-
-  return `<div class="vt-bar"><button onclick="vtZoom(-1)" title="הקטן">−</button><button onclick="vtZoom(1)" title="הגדל">+</button><span class="vt-hint">אפשר לגלול לצדדים</span></div>
-    <div class="vt-scroll"><div class="vt-canvas" style="width:${W}px;height:${H}px;zoom:${_vtZoom}">
-    <svg width="${W}" height="${H}">${svg}</svg>${labels}${cards}</div></div>`;
+  st.snap=snap;
+  Object.keys(st.marks).forEach(id=>{ if(!snap[id]) delete st.marks[id]; });
+  return st;
 }
 
-// A single nice match card
-function vbCard(m, playerName){
-  if(m.status==='bye'||m.reason==='bye') return '';
-  const done=m.status==='done'&&m.winner;
-  const live=m.status==='live';
-  const hlB=playerName&&m.blue===playerName, hlW=playerName&&m.white===playerName;
-  const bWin=done&&m.winnerSide==='blue', wWin=done&&m.winnerSide==='white';
+async function save(st){
+  await DB.updateCompetition(compId,{podium:st});
+}
 
-  const sc=m.score||{};
-  const bScore=done?`${sc.bI??''}${sc.bW??''}${sc.bY??''}`:'';
-  const wScore=done?`${sc.wI??''}${sc.wW??''}${sc.wY??''}`:'';
+// Load → merge → save if changed → render
+async function sync(manual){
+  if(busy||_drag) return;
+  if(!compId){ banner('אין תחרות פעילה. חזור למסך הניהול ובחר תחרות.'); return; }
+  busy=true;
+  try{
+    let comp;
+    try{ comp=await loadComp(); }
+    catch(e){
+      if(/podium/.test(String(e.message))){ banner('צריך להריץ פעם אחת ב-Supabase (SQL Editor) את הקובץ <b>podium-migration.sql</b>:<br><code>alter table competitions add column if not exists podium jsonb;</code>'); return; }
+      throw e;
+    }
+    if(!comp){ banner('התחרות לא נמצאה.'); return; }
+    banner('');
+    document.getElementById('h-comp').textContent='· '+(comp.name||'');
+    CATS=await DB.getCategories(compId)||[];
+    const before=JSON.stringify(normState(comp.podium));
+    const st=mergeResults(normState(comp.podium));
+    if(JSON.stringify(st)!==before) await save(st);
+    ST=st; render();
+    if(manual) toast('✓ התוצאות עודכנו');
+  }catch(e){ console.error('podium sync:',e); if(manual) toast('⚠ שגיאה בטעינה'); }
+  finally{ busy=false; }
+}
 
-  const slot=(name,side,win,lose,hl,score)=>`
-    <div class="vb-slot${win?' win':''}${lose?' lose':''}">
-      <div class="vb-dot ${side==='blue'?'b':'w'}"></div>
-      <div class="vb-name${!name?' unknown':''}">${name||'—'}${hl?' ◄':''}</div>
-      ${score!==''&&score!=null?`<div class="vb-sc">${score}</div>`:''}
+// Apply a change on top of the latest DB state, then save
+async function mutate(fn, okMsg){
+  if(busy){ setTimeout(()=>mutate(fn,okMsg),150); return; }
+  busy=true;
+  try{
+    const comp=await loadComp();
+    const st=mergeResults(normState(comp?.podium));
+    fn(st);
+    mergeResults(st);
+    await save(st);
+    ST=st; render();
+    if(okMsg) toast(okMsg);
+  }catch(e){ console.error('podium save:',e); toast('⚠ השינוי לא נשמר'); }
+  finally{ busy=false; }
+}
+
+// ── actions ──
+function finishGroup(side){
+  mutate(st=>{
+    const id=st[side].shift(); if(!id) return;
+    const sn=st.snap[id]||{name:'',places:[]};
+    const marks=st.marks[id]||[];
+    sn.places.filter(p=>marks.includes(p.id)).forEach(p=>{
+      if(!st.missing.some(m=>m.id===p.id&&m.catId===id)) st.missing.push({id:p.id,catId:id,cat:sn.name,name:p.name,club:p.club,place:p.place});
+    });
+    delete st.marks[id];
+    st.done.push({catId:id,name:sn.name,side});
+  },'✓ הקטגוריה הבאה עלתה');
+}
+function toggleMiss(catId,pid){
+  mutate(st=>{
+    const a=st.marks[catId]||[];
+    st.marks[catId]=a.includes(pid)?a.filter(x=>x!==pid):[...a,pid];
+    if(!st.marks[catId].length) delete st.marks[catId];
+  });
+}
+function gotMedal(pid,catId){
+  mutate(st=>{ st.missing=st.missing.filter(m=>!(m.id===pid&&m.catId===catId)); },'✓ סומן שקיבל מדליה');
+}
+function restoreGroup(catId){
+  mutate(st=>{
+    const d=st.done.find(x=>x.catId===catId); if(!d) return;
+    st.done=st.done.filter(x=>x.catId!==catId);
+    const back=st.missing.filter(m=>m.catId===catId).map(m=>m.id);
+    st.missing=st.missing.filter(m=>m.catId!==catId);
+    if(back.length) st.marks[catId]=back;
+    st[d.side==='left'?'left':'right'].unshift(catId);
+  },'↩ הקטגוריה הוחזרה לפודיום');
+}
+function moveSide(catId){
+  mutate(st=>{
+    const from=st.right.includes(catId)?'right':'left', to=from==='right'?'left':'right';
+    st[from]=st[from].filter(x=>x!==catId); st[to].push(catId);
+  });
+}
+function moveUp(catId,dir){
+  mutate(st=>{
+    const s=st.right.includes(catId)?'right':'left', a=st[s], i=a.indexOf(catId), j=i+dir;
+    if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]];
+  });
+}
+function renameGroup(catId){
+  const cur=ST?.snap?.[catId]?.name||'';
+  const nm=prompt('שם הקבוצה לתצוגה:',cur);
+  if(nm==null) return;
+  mutate(st=>{ if(nm.trim()) st.names[catId]=nm.trim(); else delete st.names[catId]; });
+}
+
+// ── drag & drop: reorder groups, also between the two podiums ──
+let _drag=null;
+function dClear(){
+  document.querySelectorAll('.grp').forEach(g=>g.classList.remove('dragging','drop-before','drop-after'));
+  document.querySelectorAll('.side').forEach(s=>s.classList.remove('drop-side'));
+}
+function dStart(e){
+  const g=e.currentTarget; _drag=g.dataset.id; g.classList.add('dragging');
+  e.dataTransfer.effectAllowed='move';
+  try{ e.dataTransfer.setData('text/plain',_drag); }catch(_){}
+}
+function dEnd(){ _drag=null; dClear(); }
+function dOver(e){
+  const g=e.currentTarget; if(!_drag) return;
+  e.preventDefault(); e.stopPropagation();
+  if(g.dataset.id===_drag) return;
+  const rc=g.getBoundingClientRect(), after=(e.clientY-rc.top)>rc.height/2;
+  g.classList.toggle('drop-after',after); g.classList.toggle('drop-before',!after);
+}
+function dLeave(e){ e.currentTarget.classList.remove('drop-before','drop-after'); }
+function dDrop(e,side){
+  const g=e.currentTarget; if(!_drag) return;
+  e.preventDefault(); e.stopPropagation();
+  const id=_drag, target=g.dataset.id, after=g.classList.contains('drop-after');
+  dEnd();
+  if(target!==id) moveTo(id,side,target,after);
+}
+// dropping on the empty part of a podium column → end of that podium's queue
+function sOver(e){ if(!_drag) return; e.preventDefault(); e.currentTarget.classList.add('drop-side'); }
+function sLeave(e){ if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.classList.remove('drop-side'); }
+function sDrop(e,side){ if(!_drag) return; e.preventDefault(); const id=_drag; dEnd(); moveTo(id,side,null,true); }
+function moveTo(id,side,targetId,after){
+  mutate(st=>{
+    st.right=st.right.filter(x=>x!==id); st.left=st.left.filter(x=>x!==id);
+    const a=st[side], i=targetId?a.indexOf(targetId):-1;
+    if(i<0) a.push(id); else a.splice(after?i+1:i,0,id);
+  },'✓ הסדר עודכן');
+}
+
+// ── links ──
+function viewUrl(){ return location.href.replace(/podium\.html.*$/,'podium-view.html')+'?comp='+encodeURIComponent(compId); }
+function openView(){ window.open(viewUrl(),'_blank'); }
+function copyLink(){
+  const url=viewUrl();
+  if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(()=>toast('✓ הלינק לקהל הועתק')).catch(()=>prompt('העתק את הלינק לקהל:',url));
+  else prompt('העתק את הלינק לקהל:',url);
+}
+
+// ── render ──
+function grpHtml(side,id,i,n){
+  const sn=ST.snap[id]||{name:'',places:[]};
+  const cur=i===0, marks=ST.marks[id]||[];
+  const tag=cur?'● על הפודיום עכשיו':(i===1?'מתכוננים לעלייה לפודיום':'בתור · '+(i+1));
+  const rows=sn.places.map(p=>{
+    const on=marks.includes(p.id);
+    return `<div class="row${on?' miss':''}">
+      <div class="pl pl${p.place}">${p.place}</div>
+      <div><div class="nm">${esc(p.name)}</div>${p.club?`<div class="club">${esc(p.club)}</div>`:''}</div>
+      ${cur?`<button class="btn btn-sm miss-btn${on?' on':''}" onclick="toggleMiss('${id}','${p.id}')">${on?'✕ לא קיבל מדליה':'לא קיבל מדליה'}</button>`:''}
     </div>`;
-
-  const foot = live
-    ? '<div class="vb-foot live">● קרב פעיל עכשיו</div>'
-    : done
-      ? `<div class="vb-foot">${m.reason||'סיום'}</div>`
-      : `<div class="vb-foot">ממתין · קרב #${m.matchNum||''}</div>`;
-
-  return `<div class="vb-card${live?' live':''}${(hlB||hlW)?' hl':''}">
-    ${slot(m.blue,'blue',bWin,done&&!bWin,hlB,bScore)}
-    ${slot(m.white,'white',wWin,done&&!wWin,hlW,wScore)}
-    ${foot}
+  }).join('')||'<div class="empty">אין תוצאות לקטגוריה</div>';
+  return `<div class="grp${cur?' cur':''}" draggable="true" data-id="${id}"
+      ondragstart="dStart(event)" ondragend="dEnd()" ondragover="dOver(event)" ondragleave="dLeave(event)" ondrop="dDrop(event,'${side}')">
+    <div class="grp-tag">${tag}</div>
+    <div class="grp-head">
+      <span class="grip" title="גרור כדי לשנות מיקום">⠿</span>
+      <div class="grp-name" title="לחץ לשינוי שם" onclick="renameGroup('${id}')">${esc(sn.name)}</div>
+      <div class="grp-tools">
+        ${i>0?`<button class="btn btn-sm btn-ghost" title="הקדם" onclick="moveUp('${id}',-1)">▲</button>`:''}
+        ${i<n-1?`<button class="btn btn-sm btn-ghost" title="אחר כך" onclick="moveUp('${id}',1)">▼</button>`:''}
+        <button class="btn btn-sm btn-ghost" title="העבר לפודיום השני" onclick="moveSide('${id}')">⇄ לפודיום ${side==='right'?'שמאל':'ימין'}</button>
+      </div>
+    </div>
+    ${rows}
+    ${cur?`<div class="acts">
+      <button class="btn btn-green" onclick="finishGroup('${side}')">🏅 קיבלו מדליות</button>
+      <button class="btn" onclick="finishGroup('${side}')">עבור לקטגוריה הבאה ›</button>
+    </div>`:''}
   </div>`;
 }
-
-// Determine medals from finished matches (final → 1st/2nd, bronze → 3rd)
-function computePlaces(matches, isLeague){
-  const out=[];
-  if(isLeague){
-    // count wins
-    const wins={};
-    matches.forEach(m=>{ if(m.status==='done'&&m.winner) wins[m.winner]=(wins[m.winner]||0)+1; });
-    const done=matches.length && matches.every(m=>m.status==='done');
-    if(!done) return [];
-    const ranked=Object.entries(wins).sort((a,b)=>b[1]-a[1]);
-    ranked.slice(0,3).forEach(([name],i)=>out.push({place:i+1,name}));
-    return out;
-  }
-  // knockout
-  const finalM=matches.find(m=>m.stage==='גמר'&&m.status==='done'&&m.winner);
-  if(finalM){
-    out.push({place:1,name:finalM.winner});
-    const second = finalM.winnerSide==='blue'?finalM.white:finalM.blue;
-    if(second) out.push({place:2,name:second});
-  }
-  // 3rd place match(es)
-  matches.filter(m=>(m.stage==='מקום 3'||m.stage==='גמר ניחומים')&&m.status==='done'&&m.winner)
-    .forEach(m=>{ if(!out.find(p=>p.name===m.winner)) out.push({place:3,name:m.winner}); });
-  // Straight knockout (champion of champions): both semi-final losers are 3rd
-  if(matches.length&&!matches.some(m=>m.stageType==='R'||m.stageType==='L')){
-    matches.filter(m=>m.stage==='חצי גמר'&&m.status==='done'&&m.winner&&m.winnerSide).forEach(m=>{
-      const l=m.winnerSide==='blue'?m.white:m.blue;
-      if(l&&!out.find(p=>p.name===l)) out.push({place:3,name:l});
-    });
-  }
-  return out;
+function render(){
+  if(!ST) return;
+  ['right','left'].forEach(s=>{
+    const a=ST[s];
+    document.getElementById('q-'+s).innerHTML=a.length?a.map((id,i)=>grpHtml(s,id,i,a.length)).join(''):'<div class="empty">אין קטגוריה שמחכה לפודיום הזה</div>';
+    document.getElementById('cnt-'+s).textContent=a.length?`(${a.length} בתור)`:'';
+  });
+  document.getElementById('cnt-miss').textContent=ST.missing.length?`(${ST.missing.length})`:'';
+  document.getElementById('l-miss').innerHTML=ST.missing.length?ST.missing.map(m=>`<div class="li">
+      <div class="pl pl${m.place}" style="flex-basis:22px;height:22px;font-size:12px">${m.place}</div>
+      <div><b>${esc(m.name)}</b> <span class="g">· ${esc(m.cat)}${m.club?' · '+esc(m.club):''}</span></div>
+      <button class="btn btn-sm" onclick="gotMedal('${m.id}','${m.catId}')">✓ קיבל</button></div>`).join(''):'<div class="empty">אין מתחרים ברשימה</div>';
+  document.getElementById('l-done').innerHTML=ST.done.length?ST.done.slice().reverse().map(d=>`<div class="li">
+      <div>${esc(d.name)}</div><button class="btn btn-sm" onclick="restoreGroup('${d.catId}')">↩ החזר לפודיום</button></div>`).join(''):'<div class="empty">עדיין לא חולקו מדליות</div>';
+  document.getElementById('l-wait').innerHTML=WAITING.length?WAITING.map(n=>`<div class="li"><div>${esc(n)}</div></div>`).join(''):'<div class="empty">כל הקטגוריות הסתיימו</div>';
 }
 
-function closeBracket(){
-  _openBracketCat=null; _openBracketPlayer=null;
-  document.getElementById('bracket-overlay').classList.remove('show');
-}
-document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeBracket(); });
-
-// ═══════════════════════════
-// CLOCK
-// ═══════════════════════════
-function tick(){
-  const n=new Date();
-  document.getElementById('h-clock').textContent=
-    `${String(n.getHours()).padStart(2,'0')}:${String(n.getMinutes()).padStart(2,'0')}:${String(n.getSeconds()).padStart(2,'0')}`;
-}
-setInterval(tick,1000); tick();
-
-// ═══════════════════════════
-// INIT
-// ═══════════════════════════
-// Load real data from Supabase, fall back to demo
-async function loadRealData(){
-  // Competition id: prefer the URL (?comp=...) so a shared link works on ANY device,
-  // then fall back to this browser's saved competition.
-  const _qp=new URLSearchParams(location.search);
-  const compId=_qp.get('comp')||localStorage.getItem('judo_active_comp');
-  if(!compId){ renderMain(); renderCats(); return; }
-  try{
-    const comps=await DB.getCompetitions();
-    const comp=comps?.find(c=>c.id===compId);
-    if(comp){
-      document.getElementById('h-title').innerHTML=`${comp.name} <span class="live-dot"></span>`;
-      document.getElementById('h-sub').textContent=`${comp.date||''} · ${comp.tatami_count||3} מזרנים`;
-    }
-    const cats=await DB.getCategories(compId);
-    if(!cats||!cats.length){ renderMain(); renderCats(); return; }
-
-    // Build tatami state
-    const tCount=comp?.tatami_count||3;
-    const tMap={};
-    for(let i=1;i<=tCount;i++) tMap[i]={id:i,lastWinner:null,active:null,upcoming:[]};
-
-    for(const cat of cats){
-      const matches=cat.matches||[];
-      if(!matches.length) continue;
-      const sorted=[...matches].sort((a,b)=>(a.order_in_tatami||99)-(b.order_in_tatami||99));
-      sorted.forEach(m=>{
-        const tid=m.tatami_id||1;
-        if(!tMap[tid]) return;
-        const t=tMap[tid];
-        const bComp=cat.competitors?.find(c=>c.id===m.blue_id);
-        const wComp=cat.competitors?.find(c=>c.id===m.white_id);
-        const winner=cat.competitors?.find(c=>c.id===m.winner_id);
-        if(m.status==='done'&&winner&&m.win_reason!=='bye'){
-          t.lastWinner={name:winner.name,side:m.blue_id===m.winner_id?'blue':'white',how:m.win_reason||'',category:cat.name};
-        } else if(m.status==='live'&&m.blue_id&&m.white_id){
-          t.active={blue:bComp?.name||null,white:wComp?.name||null,category:cat.name,stage:m.stage||'קרב',matchNum:m.match_num,bRole:null,bRef:null,wRole:null,wRef:null};
-        } else if((m.status==='pending'||m.status==='suspended')&&m.blue_id&&m.white_id&&m.win_reason!=='bye'){
-          t.upcoming.push({blue:bComp?.name||null,white:wComp?.name||null,category:cat.name,stage:m.stage||'קרב',matchNum:m.match_num,bRole:null,bRef:null,wRole:null,wRef:null});
-        }
-      });
-    }
-
-    // Update STATE with real data
-    STATE.tatami=Object.values(tMap);
-    STATE.competition={name:comp?.name||'תחרות',date:comp?.date||''};
-    // Sync to TATAMI for renderMain compatibility
-    TATAMI.length=0;
-    Object.values(tMap).forEach(t=>TATAMI.push(t));
-
-    // Update CATEGORIES for the cats tab
-    CATEGORIES.length=0;
-    cats.forEach(cat=>{
-      CATEGORIES.push({
-        name:cat.name,
-        method:cat.method||'knockout',
-        comps:(cat.competitors||[]).map(c=>c.name),
-        status:cat.status||'pending',
-        // full match list with results, for the live bracket view
-        matches:(cat.matches||[]).map(m=>{
-          const bC=cat.competitors?.find(c=>c.id===m.blue_id);
-          const wC=cat.competitors?.find(c=>c.id===m.white_id);
-          const wn=cat.competitors?.find(c=>c.id===m.winner_id);
-          return {
-            stage:m.stage||'', stageType:m.stage_type||'', matchNum:m.match_num,
-            blue:bC?.name||null, white:wC?.name||null,
-            winner:wn?.name||null, winnerSide: m.winner_id? (m.winner_id===m.blue_id?'blue':'white') : null,
-            reason:m.win_reason||'', status:m.status||'pending',
-            order:m.order_in_tatami??999,
-            score:(function(sc){ if(!sc) return null;
-              if(sc.bI!==undefined||sc.wI!==undefined) return sc;
-              if(sc.blue||sc.white) return {bI:sc.blue?.I,bW:sc.blue?.W,bY:sc.blue?.Y,wI:sc.white?.I,wW:sc.white?.W,wY:sc.white?.Y};
-              return sc; })(m.score),
-          };
-        }),
-      });
-    });
-
-    // Apply round-robin ordering to upcoming matches per tatami
-    STATE.tatami.forEach(t=>{
-      if(!t.upcoming||!t.upcoming.length) return;
-      // Group by category, interleave one match per cat
-      const _cmap={};
-      t.upcoming.forEach(m=>{ if(!_cmap[m.category]) _cmap[m.category]=[]; _cmap[m.category].push(m); });
-      const _keys=Object.keys(_cmap);
-      const _ordered=[];
-      const _max=Math.max(..._keys.map(k=>_cmap[k].length));
-      for(let _i=0;_i<_max;_i++){
-        _keys.forEach(k=>{ if(_cmap[k][_i]) _ordered.push(_cmap[k][_i]); });
-      }
-      t.upcoming=_ordered;
-    });
-    renderMain();
-    renderCats();
-    // If a bracket overlay is open, refresh it live with the new data
-    if(document.getElementById('bracket-overlay')?.classList.contains('show') && _openBracketCat){
-      openBracket(_openBracketPlayer, _openBracketCat);
-    }
-
-    // Refresh every 8 seconds
-    setTimeout(loadRealData, 8000);
-  }catch(e){
-    console.error('viewer load error:',e);
-    renderMain(); renderCats();
-  }
-}
-loadRealData();
+sync();
+setInterval(()=>sync(false),10000);   // picks up categories that finish while the screen is open
 </script>
 </body>
 </html>
