@@ -434,14 +434,46 @@ function lastEndedFor(cats, playerId, exceptMatchId){
   return latest||'';
 }
 
-async function loadNextMatch(tatamiId, skipMatchId=null){
+// ── Nothing left on this mat: keep checking every few seconds, so matches that are
+//    moved here (or added) later load by themselves — no need to leave the screen ──
+let _waitTimer=null;
+function _matchInProgress(){
+  try{ if(typeof isOffline!=='undefined' && isOffline) return true; }catch(e){}
+  try{ if(typeof status!=='undefined' && (status==='live'||status==='paused'||status==='golden')) return true; }catch(e){}
+  return false;
+}
+function stopWaitingForMatches(){
+  clearTimeout(_waitTimer); _waitTimer=null;
+  const b=document.getElementById('wait-badge'); if(b) b.remove();
+}
+function waitForMatches(tatamiId, skipMatchId, silent){
+  if(!silent) showToast('✓ כל הקרבות במזרן הסתיימו — ממתין לקרבות חדשים');
+  let b=document.getElementById('wait-badge');
+  if(!b){
+    b=document.createElement('div'); b.id='wait-badge';
+    b.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:960;background:rgba(17,19,24,.92);border:1px solid #2a2f40;border-radius:8px;padding:6px 14px;font:600 13px Heebo,sans-serif;color:#e8c84a;pointer-events:none;white-space:nowrap';
+    document.body.appendChild(b);
+  }
+  b.textContent='⏳ ממתין לקרבות חדשים במזרן '+tatamiId+' — ייטען אוטומטית';
+  clearTimeout(_waitTimer);
+  _waitTimer=setTimeout(()=>{
+    if(_matchInProgress()) return stopWaitingForMatches();   // the referee started something else — don't jump away
+    loadNextMatch(tatamiId, skipMatchId, true);
+  }, 8000);
+}
+
+async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
   try{
     const compId=localStorage.getItem('judo_active_comp');
     if(!compId){ showToast('⚠ אין תחרות פעילה'); return; }
     
     const cats=await DB.getCategories(compId);
-    const tatamiCats=(cats||[]).filter(c=>Number(c.tatami_id)===Number(tatamiId));
-    if(!tatamiCats.length){ showToast('✓ כל הקרבות הסתיימו!'); return; }
+    // A match's mat is its OWN tatami_id (set when a match is moved to another mat in the
+    // control screen), falling back to its category's mat — the same rule the control screen uses.
+    const T=Number(tatamiId);
+    const onMat=(m,c)=>(Number(m.tatami_id)||Number(c.tatami_id)||1)===T;
+    const tatamiCats=(cats||[]).filter(c=>(c.matches||[]).some(m=>onMat(m,c)));
+    if(!tatamiCats.length){ waitForMatches(tatamiId, skipMatchId, silent); return; }
 
     // Safety net: release any match stuck as 'live' on this tatami back to
     // 'pending', so a match abandoned (e.g. when switching to offline) never
@@ -449,7 +481,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null){
     const stuckLive=[];
     tatamiCats.forEach(cat=>{
       (cat.matches||[]).forEach(m=>{
-        if(m.status==='live'){ stuckLive.push(m); m.status='pending'; }
+        if(m.status==='live'&&onMat(m,cat)){ stuckLive.push(m); m.status='pending'; }
       });
     });
     if(stuckLive.length){
@@ -469,7 +501,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null){
       if(isLeague){
         // League: one pending match at a time
         const next = allMatches
-          .filter(m=>m.status==='pending'&&m.blue_id&&m.white_id&&m.win_reason!=='bye'&&m.id!==skipMatchId)
+          .filter(m=>m.status==='pending'&&m.blue_id&&m.white_id&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat))
           .sort((a,b)=>(a.order_in_tatami??9999)-(b.order_in_tatami??9999)||(a.match_num||0)-(b.match_num||0));
         return next.length ? [next[0]] : [];
       }
@@ -478,7 +510,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null){
       const hasDone = allMatches.some(m=>m.status==='done'&&m.win_reason!=='bye');
       const _isOffline = cat.method==='offline';
       const pending = allMatches
-        .filter(m=>m.status==='pending'&&(_isOffline?(m.blue_id||m.white_id||true):(m.blue_id&&m.white_id))&&m.win_reason!=='bye'&&m.id!==skipMatchId)
+        .filter(m=>m.status==='pending'&&(_isOffline?(m.blue_id||m.white_id||true):(m.blue_id&&m.white_id))&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat))
         .sort((a,b)=>(a.order_in_tatami??9999)-(b.order_in_tatami??9999)||(a.match_num||0)-(b.match_num||0));
       
       if(!pending.length) return [];
@@ -559,16 +591,18 @@ async function loadNextMatch(tatamiId, skipMatchId=null){
         stage:nextCat.name+(next.stage?' · '+next.stage:''),
         banner:'מזרן '+tatamiId+' · '+nextCat.name,
         dur:String(matchDuration),
-        brest:String(lastEndedFor(tatamiCats, next.blue_id, next.id)||''),
-        wrest:String(lastEndedFor(tatamiCats, next.white_id, next.id)||''),
+        brest:String(lastEndedFor(cats, next.blue_id, next.id)||''),
+        wrest:String(lastEndedFor(cats, next.white_id, next.id)||''),
       });
+      stopWaitingForMatches();
       location.href=target+'?'+params.toString();
     }else{
-      showToast('✓ כל הקרבות במזרן הסתיימו!');
+      waitForMatches(tatamiId, skipMatchId, silent);
     }
   }catch(e){
     console.error('loadNextMatch:',e);
-    showToast('⚠ שגיאה: '+e.message);
+    if(silent) waitForMatches(tatamiId, skipMatchId, true);   // e.g. a moment without internet — keep trying
+    else showToast('⚠ שגיאה: '+e.message);
   }
 }
 
@@ -1119,6 +1153,10 @@ function broadcastState(){
 // Listen for state requests from mirror window
 mirrorChannel.onmessage = e => {
   if(e.data?.type==='request_state') broadcastState();
+  // A key pressed while the TV/mirror window has focus is handled here, so the remote keeps working.
+  if(e.data?.type==='key' && e.data.key){
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:e.data.key,code:e.data.code||'',bubbles:true,cancelable:true}));
+  }
 };
 
 function openMirror(){
