@@ -939,11 +939,10 @@ async function ceDel(){
   const cat=STATE.allCats.find(c=>c.id===_ceCatId);
   const cp=(cat?.competitors||[]).find(c=>c.id===compId);
   if(!confirm(`להסיר את "${cp?cp.name:''}" ולבנות מחדש את הקטגוריה?`)) return;
-  try{
-    await DB.deleteCompetitor(compId);
-    toast('⏳ בונה מחדש...');
-    location.href=`bracket.html?rebuild=${_ceCatId}&keep=${keep}&removed=${compId}`;
-  }catch(e){ console.error('del:',e); toast('⚠ שגיאה בהסרה'); }
+  // The player is deleted by the rebuild, after the old matches that point at them are wiped
+  // (deleting first fails while they still appear in a match).
+  toast('⏳ בונה מחדש...');
+  location.href=`bracket.html?rebuild=${_ceCatId}&keep=${keep}&removed=${compId}`;
 }
 
 // ═══════════════════════════════════
