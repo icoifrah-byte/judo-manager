@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>שופט — מראה</title>
-<script>document.addEventListener("DOMContentLoaded",()=>{if(document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});});</script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
@@ -42,10 +41,10 @@ body.fullscreen #app{height:100vh;width:100vw;}
   flex-shrink:0;padding:6px 14px;
   border-bottom:1px solid rgba(255,255,255,.07);
 }
-.player-name{font-size:clamp(20px,3.5vw,48px);font-weight:700;line-height:1.1;}
+.player-name{font-size:clamp(40px,7vw,96px);font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 /* Fullscreen: bigger name row */
 body.fullscreen .info-strip{padding:16px 20px;}
-body.fullscreen .player-name{font-size:28px;}
+body.fullscreen .player-name{font-size:clamp(48px,7.5vw,110px);}
 body.fullscreen .player-meta{font-size:clamp(16px,2.5vw,32px);margin-top:4px;color:#888;}
 .blue .player-name{color:#ffffff;}
 .white .player-name{color:#111118;}
@@ -216,6 +215,8 @@ body.fullscreen #app{background:#0a0a0e;}
 #amb-ov{position:fixed;inset:0;z-index:900;background:#000;display:none;align-items:center;justify-content:center;}
 #amb-ov.show{display:flex;}
 #amb-ov video,#amb-ov img{width:100%;height:100%;object-fit:contain;}
+#fs-hint{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:950;background:rgba(10,10,14,.88);border:1px solid #3a3f55;color:#e8c84a;border-radius:10px;padding:10px 22px;font:700 17px 'Heebo',sans-serif;pointer-events:none;white-space:nowrap;box-shadow:0 4px 20px rgba(0,0,0,.5);}
+body.fullscreen #fs-hint{display:none;}
 #amb-empty{color:#666;font-size:15px;font-family:'Heebo',sans-serif;text-align:center;padding:24px;}
 
 @keyframes osaeBlinkBlue{0%,100%{background:#0d1f3d;box-shadow:none;}50%{background:#2a6fd8;box-shadow:0 0 10px rgba(42,111,216,.7);}}
@@ -227,6 +228,7 @@ body.fullscreen #app{background:#0a0a0e;}
 <script src="db.js"></script>
 </head>
 <body>
+<div id="fs-hint">⛶ לחץ על המסך כדי לעבור למסך מלא</div>
 <!-- AMBIENCE SCREEN (mirror — follows the main referee screen) -->
 <div id="amb-ov">
   <div id="amb-body" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center"></div>
@@ -1049,28 +1051,39 @@ function confirmDuration(){
 // ═══════════════════════════
 // FULLSCREEN
 // ═══════════════════════════
+// Browsers only allow fullscreen right after a click/tap, so the mirror goes fullscreen
+// on the first click anywhere on it. The WHOLE page goes fullscreen (not just #app),
+// so the ambience screen shows on top of it too. Esc exits.
+function isFullscreen(){
+  if(document.fullscreenElement||document.webkitFullscreenElement) return true;
+  // F11 (browser fullscreen) has no fullscreenElement — detect it by size
+  return Math.abs(window.innerHeight-screen.height)<4 && Math.abs(window.innerWidth-screen.width)<4;
+}
 function enterFullscreen(){
-  const appEl = document.getElementById('app');
-  if(!document.fullscreenElement){
-    const req = appEl.requestFullscreen || appEl.webkitRequestFullscreen || appEl.mozRequestFullScreen;
-    if(req) req.call(appEl).catch(()=>{});
-    document.body.classList.add('fullscreen');
-    document.getElementById('fs-btn').textContent='⛶ יציאה';
+  const el=document.documentElement;
+  if(!(document.fullscreenElement||document.webkitFullscreenElement)){
+    const req=el.requestFullscreen||el.webkitRequestFullscreen||el.mozRequestFullScreen;
+    if(req){ try{ const r=req.call(el); if(r&&r.catch) r.catch(()=>{}); }catch(e){} }
   } else {
-    const exit = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
-    if(exit) exit.call(document).catch(()=>{});
-    document.body.classList.remove('fullscreen');
-    document.getElementById('fs-btn').textContent='⛶ מסך מלא';
+    const exit=document.exitFullscreen||document.webkitExitFullscreen||document.mozCancelFullScreen;
+    if(exit){ try{ const r=exit.call(document); if(r&&r.catch) r.catch(()=>{}); }catch(e){} }
   }
 }
-
 document.addEventListener('fullscreenchange', onFSChange);
 document.addEventListener('webkitfullscreenchange', onFSChange);
+window.addEventListener('resize', onFSChange);
 function onFSChange(){
-  const isFS = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const isFS=isFullscreen();
   document.body.classList.toggle('fullscreen', isFS);
-  document.getElementById('fs-btn').textContent = isFS ? '⛶ יציאה' : '⛶ מסך מלא';
+  const b=document.getElementById('fs-btn'); if(b) b.textContent = isFS ? '⛶ יציאה' : '⛶ מסך מלא';
 }
+document.addEventListener('click', ()=>{ if(!isFullscreen()) enterFullscreen(); });
+document.addEventListener('DOMContentLoaded', onFSChange);
+// Keys pressed while the TV window has focus are passed to the referee screen, so the remote keeps working
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape'||e.key==='F11'||e.ctrlKey||e.metaKey||e.altKey) return;
+  try{ mirrorChannel.postMessage({type:'key',key:e.key,code:e.code}); e.preventDefault(); }catch(_){}
+});
 
 // ═══════════════════════════
 // TOAST
@@ -1302,14 +1315,6 @@ function assignOsae(){ /* no-op */ }
 
 
 
-// Auto fullscreen
-setTimeout(()=>{
-  try{
-    if(document.documentElement.requestFullscreen){
-      document.documentElement.requestFullscreen().catch(()=>{});
-    }
-  }catch(e){}
-}, 500);
 
 function openMirror(){} // no-op in mirror
 
@@ -1318,6 +1323,26 @@ function showToast(msg){
   t.style.cssText='position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#111318;border:1px solid #1e2130;border-radius:7px;padding:8px 16px;font-size:12px;color:#4ae89a;z-index:999;pointer-events:none;white-space:nowrap;';
   t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2500);
 }
+</script>
+<script>
+// Long names: keep each name on one line and shrink it just enough to fit its half
+(function(){
+  function fit(el){
+    if(!el) return;
+    el.style.fontSize='';
+    const base=parseFloat(getComputedStyle(el).fontSize)||40;
+    let fs=base, guard=0;
+    while(el.scrollWidth>el.clientWidth+1 && fs>base*0.45 && guard++<40){ fs*=0.93; el.style.fontSize=fs+'px'; }
+  }
+  function fitAll(){ ['blue-name','white-name'].forEach(id=>fit(document.getElementById(id))); }
+  const mo=new MutationObserver(()=>requestAnimationFrame(fitAll));
+  ['blue-name','white-name'].forEach(id=>{ const el=document.getElementById(id); if(el) mo.observe(el,{childList:true,characterData:true,subtree:true}); });
+  window.addEventListener('resize',()=>requestAnimationFrame(fitAll));
+  document.addEventListener('fullscreenchange',()=>setTimeout(fitAll,150));
+  document.addEventListener('webkitfullscreenchange',()=>setTimeout(fitAll,150));
+  new MutationObserver(()=>setTimeout(fitAll,60)).observe(document.body,{attributes:true,attributeFilter:['class']});
+  setTimeout(fitAll,300);
+})();
 </script>
 </body>
 </html>
