@@ -1622,26 +1622,55 @@ function calcPlaces(matches, comps, isLeague, catId){
 }
 
 
-// ════ AMBIENCE MEDIA ════
+// ════ AMBIENCE MEDIA + SOUNDS — stored in the cloud (MediaCloud in db.js), shared by every computer ════
+const MEDIA_SQL_MSG='⚠ צריך להריץ פעם אחת ב-Supabase (SQL Editor) את הקובץ media-migration.sql';
+function mediaErr(e){
+  console.error('media:',e);
+  if(e&&e.missingTable) return MEDIA_SQL_MSG;
+  if(e&&e.status===401||e&&e.status===403) return '⚠ אין הרשאת כתיבה — בדוק את סוד הכתיבה ושהרצת את media-migration.sql';
+  return '⚠ ההעלאה נכשלה — בדוק את החיבור לאינטרנט ונסה שוב';
+}
+const mediaEsc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mb=n=>(n/1048576).toFixed(n<10485760?1:0)+'MB';
+let _mediaBusy=false;
+
 async function uploadAmbience(input){
-  const file=input.files[0];
+  const file=input.files[0]; input.value='';
   if(!file) return;
-  try{
-    await MediaStore.put('ambience', file, {name:file.name, type:file.type});
-    localStorage.setItem('judo_ambience_name', file.name);
-    localStorage.setItem('judo_ambience_type', file.type);
-    initAmbienceUI();
-    showAlert('success','✓ מסך אווירה נשמר: '+file.name);
-  }catch(e){
-    console.error('ambience:',e);
-    showAlert('error','⚠ שגיאה בשמירת הקובץ');
+  if(_mediaBusy){ showAlert('error','⚠ העלאה אחרת עדיין רצה'); return; }
+  if(file.size>MediaCloud.MAX.ambience){
+    showAlert('error',`⚠ הקובץ גדול מדי (${mb(file.size)}). המקסימום ${mb(MediaCloud.MAX.ambience)} — כווץ את הסרטון ונסה שוב`);
+    return;
   }
+  await doAmbienceUpload(file,{name:file.name,type:file.type});
+}
+async function doAmbienceUpload(blob,meta){
+  const nameEl=document.getElementById('amb-name');
+  _mediaBusy=true;
+  try{
+    await MediaCloud.upload('ambience',blob,meta,p=>{ if(nameEl) nameEl.textContent=`⬆ מעלה לענן… ${Math.round(p*100)}%`; });
+    try{ await MediaStore.del('ambience'); }catch(e){}            // old this-computer-only copy
+    localStorage.removeItem('judo_ambience_name'); localStorage.removeItem('judo_ambience_type');
+    showAlert('success','✓ מסך האווירה הועלה וזמין בכל המחשבים: '+meta.name);
+  }catch(e){ showAlert('error',mediaErr(e)); }
+  finally{ _mediaBusy=false; initAmbienceUI(); }
+}
+async function migrateAmbience(){
+  try{
+    const rec=await MediaStore.get('ambience');
+    if(!rec?.blob) return initAmbienceUI();
+    await doAmbienceUpload(rec.blob,{name:rec.meta?.name||localStorage.getItem('judo_ambience_name')||'ambience',type:rec.meta?.type||rec.blob.type||''});
+  }catch(e){ showAlert('error',mediaErr(e)); }
 }
 
 async function clearAmbience(){
+  if(!confirm('להסיר את מסך האווירה מכל המחשבים?')) return;
+  try{ await MediaCloud.remove('ambience'); }
+  catch(e){ showAlert('error',mediaErr(e)); return; }
   try{ await MediaStore.del('ambience'); }catch(e){}
   localStorage.removeItem('judo_ambience_name');
   localStorage.removeItem('judo_ambience_type');
+  showAlert('success','✓ מסך האווירה הוסר');
   initAmbienceUI();
 }
 
@@ -1649,42 +1678,64 @@ async function initAmbienceUI(){
   const nameEl=document.getElementById('amb-name');
   const clrEl=document.getElementById('amb-clear');
   const prev=document.getElementById('amb-prev');
-  if(!nameEl) return;
-  const nm=localStorage.getItem('judo_ambience_name');
-  const ty=localStorage.getItem('judo_ambience_type')||'';
+  if(!nameEl||_mediaBusy) return;
   if(prev) prev.innerHTML='';
-  if(!nm){
-    nameEl.textContent='לא נבחר';
-    if(clrEl) clrEl.style.display='none';
+  if(clrEl) clrEl.style.display='none';
+  nameEl.textContent='בודק…';
+  let inf=null, cloudErr=null;
+  try{ inf=await MediaCloud.info('ambience'); }catch(e){ cloudErr=e; }
+  if(!inf){
+    let legacy=null; try{ legacy=await MediaStore.get('ambience'); }catch(e){}
+    if(legacy?.blob){
+      const nm=legacy.meta?.name||localStorage.getItem('judo_ambience_name')||'קובץ';
+      nameEl.innerHTML=`${mediaEsc(nm)} <span style="color:var(--red)">— שמור רק במחשב הזה</span> `+
+        (cloudErr?'':`<button class="btn btn-secondary btn-sm" style="padding:2px 8px" onclick="migrateAmbience()">⬆ העלה לענן</button>`);
+    } else nameEl.textContent='לא נבחר';
+    if(cloudErr) nameEl.innerHTML+=`<div style="color:var(--red);margin-top:4px">${cloudErr.missingTable?MEDIA_SQL_MSG:'⚠ אין חיבור לענן'}</div>`;
     return;
   }
-  nameEl.textContent=nm;
+  nameEl.textContent=`☁ ${inf.name} · ${mb(inf.size)}`;
   if(clrEl) clrEl.style.display='inline';
   try{
-    const rec=await MediaStore.get('ambience');
+    const rec=await MediaCloud.get('ambience',p=>{ if(prev) prev.textContent=`טוען תצוגה מקדימה… ${Math.round(p*100)}%`; });
     if(rec?.blob&&prev){
       const url=URL.createObjectURL(rec.blob);
-      prev.innerHTML = ty.startsWith('video')
+      prev.innerHTML = (rec.meta?.type||'').startsWith('video')
         ? `<video src="${url}" muted loop autoplay playsinline style="max-width:260px;border-radius:8px;border:1px solid var(--border)"></video>`
         : `<img src="${url}" style="max-width:260px;border-radius:8px;border:1px solid var(--border)">`;
-    }
-  }catch(e){}
+    } else if(prev) prev.innerHTML='';
+  }catch(e){ if(prev) prev.textContent=''; }
 }
 
 // ════ SOUND MANAGEMENT ════
-function uploadSound(type, input){
-  const file = input.files[0];
+// playSound() in the referee screens reads localStorage; MediaCloud.syncSounds() keeps that copy current on every computer.
+async function uploadSound(type, input){
+  const file = input.files[0]; input.value='';
   if(!file) return;
-  const reader = new FileReader();
-  reader.onload = e => {
-    localStorage.setItem('judo_sound_'+type, e.target.result);
-    localStorage.setItem('judo_sound_'+type+'_name', file.name);
-    document.getElementById('sound-'+type+'-name').textContent = file.name;
-    document.getElementById('sound-'+type+'-play').style.display = 'inline';
-    document.getElementById('sound-'+type+'-clear').style.display = 'inline';
-    showAlert('success', '✓ צליל נשמר: '+file.name);
-  };
-  reader.readAsDataURL(file);
+  if(_mediaBusy){ showAlert('error','⚠ העלאה אחרת עדיין רצה'); return; }
+  if(file.size>MediaCloud.MAX.sound){ showAlert('error',`⚠ קובץ הצליל גדול מדי (${mb(file.size)}). המקסימום ${mb(MediaCloud.MAX.sound)}`); return; }
+  await doSoundUpload(type,file,file.name);
+}
+async function doSoundUpload(type,blob,name){
+  const k='judo_sound_'+type, nameEl=document.getElementById('sound-'+type+'-name');
+  _mediaBusy=true;
+  try{
+    if(nameEl) nameEl.textContent='⬆ מעלה לענן…';
+    const r=await MediaCloud.upload('sound_'+type,blob,{name,type:blob.type||'audio/mpeg'});
+    localStorage.setItem(k, await MediaCloud.dataURL(blob));
+    localStorage.setItem(k+'_name', name);
+    localStorage.setItem(k+'_ver', r.version);
+    showAlert('success','✓ הצליל הועלה וזמין בכל המחשבים: '+name);
+  }catch(e){ showAlert('error',mediaErr(e)); }
+  finally{ _mediaBusy=false; initSoundUI(); }
+}
+async function migrateSound(type){
+  const data=localStorage.getItem('judo_sound_'+type);
+  if(!data) return initSoundUI();
+  try{
+    const blob=await (await fetch(data)).blob();
+    await doSoundUpload(type,blob,localStorage.getItem('judo_sound_'+type+'_name')||type);
+  }catch(e){ showAlert('error',mediaErr(e)); }
 }
 
 function testSound(type){
@@ -1694,22 +1745,37 @@ function testSound(type){
   audio.play().catch(e=>console.error(e));
 }
 
-function clearSound(type){
-  localStorage.removeItem('judo_sound_'+type);
-  localStorage.removeItem('judo_sound_'+type+'_name');
-  document.getElementById('sound-'+type+'-name').textContent = 'לא נבחר';
-  document.getElementById('sound-'+type+'-play').style.display = 'none';
-  document.getElementById('sound-'+type+'-clear').style.display = 'none';
+async function clearSound(type){
+  if(!confirm('להסיר את הצליל מכל המחשבים?')) return;
+  try{ await MediaCloud.remove('sound_'+type); }
+  catch(e){ showAlert('error',mediaErr(e)); return; }
+  ['','_name','_ver'].forEach(s=>localStorage.removeItem('judo_sound_'+type+s));
+  initSoundUI();
 }
 
-function initSoundUI(){
+let _soundSyncing=false;
+async function initSoundUI(){
+  if(_mediaBusy||_soundSyncing) return;
+  _soundSyncing=true;
+  let st={};
+  try{ st=await MediaCloud.syncSounds(); }catch(e){}
+  finally{ _soundSyncing=false; }
+  let missing=false;
+  try{ await MediaCloud.info('sound_ippon'); }catch(e){ missing=!!e.missingTable; }
   ['ippon','timeup'].forEach(type=>{
-    const name = localStorage.getItem('judo_sound_'+type+'_name');
-    if(name){
-      document.getElementById('sound-'+type+'-name').textContent = name;
-      document.getElementById('sound-'+type+'-play').style.display = 'inline';
-      document.getElementById('sound-'+type+'-clear').style.display = 'inline';
-    }
+    const k='judo_sound_'+type;
+    const nameEl=document.getElementById('sound-'+type+'-name');
+    const has=!!localStorage.getItem(k);
+    const name=localStorage.getItem(k+'_name')||'קובץ';
+    if(!nameEl) return;
+    const cloudCopy=!!localStorage.getItem(k+'_ver');
+    if(has && (st[type]==='cloud' || (st[type]==='offline' && cloudCopy))) nameEl.textContent='☁ '+name;
+    else if(has) nameEl.innerHTML=`${mediaEsc(name)} <span style="color:var(--red)">— שמור רק במחשב הזה</span>`+
+      (st[type]==='local-only'?` <button class="btn btn-secondary btn-sm" style="padding:2px 8px" onclick="migrateSound('${type}')">⬆ העלה לענן</button>`:'');
+    else nameEl.textContent='לא נבחר';
+    if(missing && type==='timeup') nameEl.innerHTML+=`<div style="color:var(--red);margin-top:4px">${MEDIA_SQL_MSG}</div>`;
+    document.getElementById('sound-'+type+'-play').style.display = has?'inline':'none';
+    document.getElementById('sound-'+type+'-clear').style.display = has?'inline':'none';
   });
 }
 
