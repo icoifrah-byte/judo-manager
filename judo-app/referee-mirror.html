@@ -1195,6 +1195,9 @@ function playSound(type){
   }catch(e){}
 }
 
+// Warm the local copies in the background, so ambience opens instantly and the scoring sounds are current
+setTimeout(()=>{ try{ MediaCloud.syncSounds(); MediaCloud.get('ambience').catch(()=>{}); }catch(e){} },2500);
+
 
 // Send state to mirror window
 function broadcastState(){} // no-op in mirror
@@ -1211,8 +1214,8 @@ async function mirrorOpenAmbience(){
   body.innerHTML='<div id="amb-empty">טוען…</div>';
   ov.classList.add('show');
   try{
-    if(typeof MediaStore==='undefined') throw new Error('no MediaStore');
-    const rec=await MediaStore.get('ambience');
+    if(typeof MediaCloud==='undefined') throw new Error('no MediaCloud');
+    const rec=await MediaCloud.get('ambience',p=>{ const el=document.getElementById('amb-empty'); if(el) el.textContent='טוען מסך אווירה… '+Math.round(p*100)+'%'; });
     if(!rec?.blob){ body.innerHTML='<div id="amb-empty">לא הועלה מסך אווירה</div>'; return; }
     if(_ambUrl) URL.revokeObjectURL(_ambUrl);
     _ambUrl=URL.createObjectURL(rec.blob);
