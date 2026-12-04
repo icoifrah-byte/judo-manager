@@ -157,6 +157,13 @@ function calcPlaces(matches, comps, isLeague, catId){
         if(wComp&&!places.find(p=>p.comp?.id===wComp.id)) places.push({place:3,comp:wComp});
         if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:5,comp:lComp});
       });
+    // Straight knockout (champion of champions — no consolation matches): both semi-final losers are 3rd
+    if(!matches.some(m=>m.stage_type==='R'||m.stage_type==='L')){
+      matches.filter(m=>m.stage==='חצי גמר'&&m.status==='done'&&m.win_reason!=='bye'&&m.winner_id).forEach(m=>{
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:3,comp:lComp});
+      });
+    }
   }
   if(comps.length<=6 && places.length){
     const seen=new Set(places.map(p=>p.comp?.id));
