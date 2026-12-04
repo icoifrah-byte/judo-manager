@@ -496,7 +496,9 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
     //   - Later rounds: W + R matches of current stage
     function getNextBlock(cat){
       const allMatches = cat.matches||[];
-      const isLeague = cat.method==='league';
+      // League if the category says so OR its matches are league matches (the stored type can lag
+      // behind after the competitor list changed and the bracket was rebuilt in a different shape)
+      const isLeague = cat.method==='league' || allMatches.some(m=>m.stage_type==='L');
       
       if(isLeague){
         // League: one pending match at a time
@@ -521,7 +523,8 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
         ? pending  // all pending including consolation
         : pending.filter(m=>m.stage_type==='W'||m.stage_type==='F');
       
-      if(!eligible.length) return [];
+      // Safety net: never report the mat as finished while a playable match is waiting
+      if(!eligible.length) return [pending[0]];
       
       // Get the current stage (earliest stage among eligible)
       const currentStage = eligible[0].stage;
@@ -548,7 +551,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       // Actually: getNextBlock already excludes skipMatchId, so if block has matches
       // AND they're same stage as skip → continue in same cat
       const skipMatch=(tatamiCats[currentCatIdx].matches||[]).find(m=>m.id===skipMatchId);
-      const isCurrentLeague = tatamiCats[currentCatIdx].method==='league';
+      const isCurrentLeague = tatamiCats[currentCatIdx].method==='league' || (tatamiCats[currentCatIdx].matches||[]).some(m=>m.stage_type==='L');
       if(skipMatch && !isCurrentLeague){
         // For knockout: stay in same stage if more matches remain
         const sameStageRemaining=block.filter(m=>m.stage===skipMatch.stage);
