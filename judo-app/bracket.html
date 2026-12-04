@@ -328,6 +328,46 @@ function buildBracket(comps){
   return buildKO(comps);
 }
 
+// ── Champion of champions (category name starts with 👑): straight knockout ──
+// Lose once and you're out: no repechage, no bronze fight. Both semi-final losers share 3rd.
+function isSingleElim(cat){ return /^\s*👑/.test(String(cat&&cat.name||'')); }
+// Pick the structure for a category. A champions bracket that was already saved in the
+// old shape (with consolation / league matches) keeps that shape until it is rebuilt.
+function buildFor(cat, comps, savedMatches){
+  if(isSingleElim(cat)){
+    const oldShape=(savedMatches||[]).some(m=>m.stage_type==='R'||m.stage_type==='L');
+    if(!oldShape) return buildSE(comps);
+  }
+  return buildBracket(comps);
+}
+function buildSE(comps){
+  if(comps.length<2) return null;
+  if(comps.length===2){
+    comps.forEach(c=>{ if(c) c.seeded=true; });
+    const f=mk(1,'גמר','F',0,comps[0],comps[1]); f.place='final';
+    return{type:'knockout',single:true,size:2,matches:[f],comps:[...comps]};
+  }
+  const sz=np2(comps.length);
+  const slots=SEEDS[sz].map(s=>{ const c=comps[s-1]||null; if(c) c.seeded=true; return c; });
+  const nwc=Math.log2(sz);
+  let id=1; const ms=[], cols=[];
+  for(let col=0; col<nwc; col++){
+    const n=sz/Math.pow(2,col+1), arr=[];
+    for(let i=0;i<n;i++){
+      const m=mk(id++, wStage(col,nwc), col===nwc-1?'F':'W', col, col===0?slots[i*2]:null, col===0?slots[i*2+1]:null);
+      arr.push(m); ms.push(m);
+    }
+    cols.push(arr);
+  }
+  for(let col=0; col<nwc-1; col++){
+    cols[col].forEach((m,i)=>{ m.wTo={id:cols[col+1][Math.floor(i/2)].id, s:i%2===0?'blue':'white'}; });
+  }
+  cols[nwc-1][0].place='final';
+  ms.forEach(m=>{ if(m.status==='bye') prop(m,ms); else if(m.status==='pending'||m.status==='empty') chk(m,ms); });
+  ms.forEach(m=>{ if(m.status==='pending'||m.status==='empty') chk(m,ms); });
+  return{type:'knockout',single:true,size:sz,matches:ms,comps:[...comps]};
+}
+
 function buildLeague(comps){
   let id=1; const ms=[];
   const pairs=comps.length===2?[[0,1],[0,1]]:[[0,1],[1,2],[0,2]];
@@ -774,6 +814,13 @@ function renderResults(br){
     return;
   }
 
+  // Straight knockout (champion of champions): both semi-final losers share 3rd
+  if(!ms.some(m=>m.type==='R'||m.type==='L')){
+    ms.filter(m=>m.stage==='חצי גמר'&&m.status==='done').forEach(m=>{
+      const lC=m.lComp||(m.lId?(m.lId===m.bC?.id?m.bC:m.wC):null);
+      if(lC&&!places.some(p=>p.comp?.id===lC.id)) places.push({place:3,comp:lC});
+    });
+  }
   // Knockout: collect places from match results
   // 3rd place: winners of matches with place='3rd'
   const bronzeMs=ms.filter(m=>m.place==='3rd');
@@ -1179,9 +1226,11 @@ function rM(){
   if(!confirm('לאפס קרב?'))return;
   const m=CB?.matches.find(x=>x.id===eMid); if(!m)return;
   const ow=m.wId,ol=m.lId;
-  m.status='pending';m.wId=null;m.lId=null;m.sc={bI:0,bW:0,bY:0,bS:0,wI:0,wW:0,wY:0,wS:0};
+  m.status='pending';m.wId=null;m.lId=null;m.wComp=null;m.lComp=null;m.sc={bI:0,bW:0,bY:0,bS:0,wI:0,wW:0,wY:0,wS:0};
+  m._dirty=true;
   if(m.wTo)clrD(m.wTo.id,ow,CB.matches);if(m.lTo)clrD(m.lTo.id,ol,CB.matches);
-  cE();render(CB);toast('קרב אופס');
+  cE();render(CB);
+  saveDirty('קרב אופס');
 }
 function rmP(){
   const m=CB?.matches.find(x=>x.id===eMid); if(!m)return;
@@ -1190,8 +1239,20 @@ function rmP(){
   if(!confirm('להסיר '+rem.name+'?'))return;
   if(m.wTo)clrD(m.wTo.id,rem.id,CB.matches);if(m.lTo)clrD(m.lTo.id,rem.id,CB.matches);
   if(side==='blue')m.bC=null;else m.wC=null;
-  m.status='bye';m.wId=stay?.id||null;m.wComp=stay;m.lId=null;
-  prop(m,CB.matches);cE();render(CB);toast(rem.name+' הוסר');
+  m.status='bye';m.wId=stay?.id||null;m.wComp=stay;m.lId=null;m.lComp=null;
+  m._dirty=true;
+  prop(m,CB.matches);cE();render(CB);
+  saveDirty(rem.name+' הוסר מהקרב');
+}
+// Save every match that a change touched (the edited one + anything it rippled into)
+function saveDirty(okMsg){
+  if(!CB) return;
+  const changed=CB.matches.filter(x=>x._dirty);
+  changed.forEach(x=>{ delete x._dirty; });
+  if(!CB.catDbId||!changed.length){ if(okMsg) toast(okMsg); return; }
+  DB.saveBracket(CB.catDbId, changed)
+    .then(()=>toast('✓ '+(okMsg||'נשמר')))
+    .catch(e=>{ console.warn('save:',e); toast('⚠ השינוי לא נשמר'); });
 }
 function cE(){document.getElementById('eov').classList.add('h');eMid=null;eW=null;}
 function clrD(mid,pid,ms){
@@ -1266,6 +1327,8 @@ function openTreeEdit(){
 
 function structLabel(n){
   if(n<2) return 'אין מספיק מתחרים';
+  const _c=(allCategories||[]).find(c=>String(c.id)===String(_teCatId));
+  if(isSingleElim(_c)) return n===2?'גמר בלבד':'נוקאאוט ישיר '+np2(n)+' (ללא ניחומים)';
   if(n===2) return 'ליגה (2)';
   if(n===3) return 'ליגה (3)';
   if(n<=4) return 'נוקאאוט 4';
@@ -1327,7 +1390,7 @@ async function teApply(){
     if(_teAdded.length){
       await DB.upsertCompetitors(_teAdded.map(c=>({category_id:_teCatId,name:c.name,club:c.club||''})));
     }
-    for(const id of removed){ try{ await DB.deleteCompetitor(id); }catch(e){ console.warn('del',id,e); } }
+    // removed players are deleted inside rebuildCategory, after the old matches are wiped
 
     // refresh allCategories so rebuild reads the new roster
     const compId=localStorage.getItem('judo_active_comp');
@@ -1434,14 +1497,23 @@ async function rebuildCategory(catId, keepMode, removedId){
   setStatus('בונה עץ חדש...'); setBar(45);
 
   // 2. Build fresh bracket from current competitor list
-  const comps=(cat.competitors||[]).map(cp=>({id:cp.id,dbId:cp.id,name:cp.name,club:cp.club||''}));
+  const comps=(cat.competitors||[]).filter(cp=>!removedSet.has(String(cp.id)))
+    .map(cp=>({id:cp.id,dbId:cp.id,name:cp.name,club:cp.club||''}));
+  // Removed players can only be deleted once no match points at them any more
+  // (the database refuses to delete a competitor who still appears in a match).
+  const deleteRemoved=async()=>{
+    const failed=[];
+    for(const id of removedSet){ try{ await DB.deleteCompetitor(id); }catch(e){ console.warn('delete competitor',id,e); failed.push(id); } }
+    return failed;
+  };
   if(comps.length<2){
     // nothing to build — just clear matches
     try{ await DB.deleteMatches(catId); }catch(e){}
-    setStatus('✓ הקטגוריה עודכנה'); setDetail('פחות מ-2 מתחרים — אין קרבות'); setBar(100);
+    const failedDel=await deleteRemoved();
+    setStatus(failedDel.length?'⚠ הקטגוריה עודכנה, אבל לא כל המתחרים הוסרו':'✓ הקטגוריה עודכנה'); setDetail('פחות מ-2 מתחרים — אין קרבות'); setBar(100);
     document.getElementById('ba-actions').style.display='flex'; return;
   }
-  const br=buildBracket(comps);
+  const br=buildFor(cat, comps, null);   // a rebuild always uses the category's current structure
   if(!br){ setStatus('שגיאה בבניית העץ'); document.getElementById('ba-actions').style.display='flex'; return; }
   br.catName=cat.name; br.catDbId=catId;
 
@@ -1495,6 +1567,7 @@ async function rebuildCategory(catId, keepMode, removedId){
   try{
     await DB.deleteMatches(catId);
   }catch(e){ console.error('wipe:',e); }
+  const failedDel=await deleteRemoved();
 
   const tatamiId=cat.tatami_id||null;
   const rows=br.matches.map(m=>({
@@ -1517,7 +1590,8 @@ async function rebuildCategory(catId, keepMode, removedId){
 
   setBar(100);
   setStatus('✓ הקטגוריה נבנתה מחדש');
-  setDetail(keepMode==='keep' ? `נשמרו ${kept} קרבות שהסתיימו · ${rows.length} קרבות בסך הכל` : `${rows.length} קרבות נוצרו (עץ נקי)`);
+  setDetail((keepMode==='keep' ? `נשמרו ${kept} קרבות שהסתיימו · ${rows.length} קרבות בסך הכל` : `${rows.length} קרבות נוצרו (עץ נקי)`)
+    + (failedDel.length ? ` · ⚠ ${failedDel.length} מתחרים הוצאו מהעץ אבל לא נמחקו מהרשימה` : ''));
   document.getElementById('ba-actions').style.display='flex';
 }
 
@@ -1557,7 +1631,7 @@ async function buildAllCategories(){
     if(existing.length){ skipped++; continue; }
 
     try{
-      const br=buildBracket(comps);
+      const br=buildFor(cat, comps, null);
       if(!br){ empty++; continue; }
       br.catName=cat.name; br.catDbId=cat.id;
       await saveAllMatchesToDB(br, cat.id);
@@ -1639,7 +1713,7 @@ async function ldCat(catId, el){
   }
 
   // Build bracket
-  const br=buildBracket(comps);
+  const br=buildFor(cat, comps, cat.matches);
   br.catName=cat.name;
   br.catTatami=cat.tatami_id||null;
   // stamp every match with the category's tatami so a later save keeps it
