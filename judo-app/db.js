@@ -314,6 +314,178 @@ const MediaStore = {
 };
 window.MediaStore = MediaStore;
 
+
+// ══════════════════════════════════════════
+// MediaCloud — ambience video/image + scoring sounds, shared by ALL computers.
+// Files live in the media_files table (Supabase), split into ~1MB base64 chunks,
+// protected by the same write secret as the rest of the data (read: everyone,
+// write: admin/referee pages only). Each computer keeps a local copy in
+// IndexedDB, tagged with the upload version, and downloads again only when
+// a new file is uploaded. A download that gets cut off (page reload between
+// matches) resumes from the chunks it already has.
+// ══════════════════════════════════════════
+const MediaCloud = {
+  CHUNK: 1024 * 1024,                 // raw bytes per chunk
+  MAX:   { ambience: 60 * 1024 * 1024, sound: 2 * 1024 * 1024 },
+  LEGACY: { ambience: 'ambience' },   // old "this computer only" copies (MediaStore key)
+  _inflight: {},
+
+  _headers(write, extra) {
+    const h = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, ...(extra || {}) };
+    if (write && WRITE_SECRET) h['x-write-secret'] = WRITE_SECRET;
+    return h;
+  },
+  async _req(method, path, body) {
+    const write = method !== 'GET';
+    const res = await fetch(`${SUPA_URL}/rest/v1/${path}`, {
+      method,
+      headers: this._headers(write, body ? { 'Content-Type': 'application/json', Prefer: 'return=minimal' } : null),
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+      const t = await res.text().catch(() => '');
+      const e = new Error(`media ${method} ${res.status} ${t}`);
+      e.status = res.status;
+      e.missingTable = res.status === 404 || /media_files|schema cache|does not exist/i.test(t);
+      throw e;
+    }
+    if (method !== 'GET') return true;
+    return res.json();
+  },
+  _b64(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(String(r.result).slice(String(r.result).indexOf(',') + 1));
+      r.onerror = () => reject(r.error);
+      r.readAsDataURL(blob);
+    });
+  },
+  async _unb64(b64) {
+    try { return new Uint8Array(await (await fetch('data:application/octet-stream;base64,' + b64)).arrayBuffer()); }
+    catch (e) { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u; }
+  },
+  dataURL(blob) {
+    return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r.readAsDataURL(blob); });
+  },
+
+  // Newest COMPLETE upload for a key, or null if none. Throws if the cloud can't be reached.
+  async info(key) {
+    const rows = await this._req('GET', `media_files?key=eq.${encodeURIComponent(key)}&select=version,idx,total,name,type,size,created_at&order=created_at.desc`);
+    const by = {};
+    (rows || []).forEach(r => { (by[r.version] || (by[r.version] = { ...r, n: 0 })).n++; });
+    const done = Object.values(by).filter(v => v.n >= v.total).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+    if (!done.length) return null;
+    const v = done[0];
+    return { version: v.version, total: v.total, name: v.name || '', type: v.type || '', size: +v.size || 0 };
+  },
+
+  // Upload a file/blob for everyone. onProgress(0..1). Old versions are removed only after the new one is complete.
+  async upload(key, blob, meta, onProgress) {
+    if (!WRITE_SECRET) throw new Error('no write access');
+    const name = (meta && meta.name) || blob.name || key, type = (meta && meta.type) || blob.type || '';
+    const version = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+    const total = Math.max(1, Math.ceil(blob.size / this.CHUNK));
+    try {
+      for (let i = 0; i < total; i++) {
+        const data = await this._b64(blob.slice(i * this.CHUNK, (i + 1) * this.CHUNK));
+        await this._req('POST', 'media_files', { key, version, idx: i, total, name, type, size: blob.size, data });
+        if (onProgress) onProgress((i + 1) / total);
+      }
+    } catch (e) {
+      try { await this._req('DELETE', `media_files?key=eq.${encodeURIComponent(key)}&version=eq.${version}`); } catch (_) {}
+      throw e;
+    }
+    try { await this._req('DELETE', `media_files?key=eq.${encodeURIComponent(key)}&version=neq.${version}`); } catch (_) {}
+    try { await MediaStore.put('cloud:' + key, blob, { version, name, type, size: blob.size }); } catch (_) {}
+    return { version, name, type, size: blob.size };
+  },
+
+  async remove(key) {
+    await this._req('DELETE', `media_files?key=eq.${encodeURIComponent(key)}`);
+    try { await MediaStore.del('cloud:' + key); } catch (_) {}
+  },
+
+  // {blob, meta} for a key — from the local copy if it's current, otherwise downloaded once.
+  // Offline / table missing → last local copy. Nothing in the cloud → old this-computer-only copy, if any.
+  get(key, onProgress) {
+    if (this._inflight[key]) {
+      if (onProgress) this._inflight[key].listeners.push(onProgress);
+      return this._inflight[key].p;
+    }
+    const listeners = onProgress ? [onProgress] : [];
+    const p = this._get(key, f => listeners.forEach(fn => { try { fn(f); } catch (_) {} }))
+      .finally(() => { delete this._inflight[key]; });
+    this._inflight[key] = { p, listeners };
+    return p;
+  },
+  async _get(key, progress) {
+    let cached = null;
+    try { cached = await MediaStore.get('cloud:' + key); } catch (_) {}
+    const legacy = async () => {
+      const lk = this.LEGACY[key];
+      if (!lk) return null;
+      try { const r = await MediaStore.get(lk); return r && r.blob ? r : null; } catch (_) { return null; }
+    };
+    let inf;
+    try { inf = await this.info(key); }
+    catch (e) { return (cached && cached.blob) ? cached : await legacy(); }
+    if (!inf) {
+      if (cached) { try { await MediaStore.del('cloud:' + key); } catch (_) {} }
+      return await legacy();
+    }
+    if (cached && cached.blob && cached.meta && cached.meta.version === inf.version) return cached;
+
+    const parts = [];
+    for (let i = 0; i < inf.total; i++) {
+      const ck = `chunk:${key}:${inf.version}:${i}`;
+      let part = null;
+      try { const r = await MediaStore.get(ck); part = r && r.blob; } catch (_) {}
+      if (!part) {
+        const rows = await this._req('GET', `media_files?key=eq.${encodeURIComponent(key)}&version=eq.${inf.version}&idx=eq.${i}&select=data`);
+        if (!rows || !rows[0]) throw new Error('media chunk missing');
+        part = new Blob([await this._unb64(rows[0].data)]);
+        try { await MediaStore.put(ck, part, {}); } catch (_) {}
+      }
+      parts.push(part);
+      progress((i + 1) / inf.total);
+    }
+    const blob = new Blob(parts, { type: inf.type });
+    const meta = { version: inf.version, name: inf.name, type: inf.type, size: inf.size };
+    try { await MediaStore.put('cloud:' + key, blob, meta); } catch (_) {}
+    for (let i = 0; i < inf.total; i++) { try { await MediaStore.del(`chunk:${key}:${inf.version}:${i}`); } catch (_) {} }
+    return { blob, meta };
+  },
+
+  // Scoring sounds: playSound() reads localStorage, so keep those copies in step with the cloud.
+  // A sound saved the old way (this computer only, no version tag) is left alone until one is uploaded.
+  async syncSounds() {
+    const out = {};
+    for (const type of ['ippon', 'timeup']) {
+      const k = 'judo_sound_' + type;
+      let inf;
+      try { inf = await this.info('sound_' + type); } catch (e) { out[type] = 'offline'; continue; }
+      if (!inf) {
+        if (localStorage.getItem(k + '_ver')) { localStorage.removeItem(k); localStorage.removeItem(k + '_name'); localStorage.removeItem(k + '_ver'); }
+        out[type] = localStorage.getItem(k) ? 'local-only' : 'none';
+        continue;
+      }
+      if (localStorage.getItem(k + '_ver') !== inf.version || !localStorage.getItem(k)) {
+        try {
+          const rec = await this.get('sound_' + type);
+          if (rec && rec.blob) {
+            localStorage.setItem(k, await this.dataURL(rec.blob));
+            localStorage.setItem(k + '_name', inf.name);
+            localStorage.setItem(k + '_ver', inf.version);
+          }
+        } catch (e) { console.warn('sound sync:', e); }
+      }
+      out[type] = 'cloud';
+    }
+    return out;
+  },
+};
+window.MediaCloud = MediaCloud;
+
 // ── Export ──
 window.DB = DB;
 window.getActiveCompId = getActiveCompId;
