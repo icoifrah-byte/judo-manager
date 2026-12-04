@@ -330,6 +330,17 @@ function buildBracket(comps){
 
 // ── Champion of champions (category name starts with 👑): straight knockout ──
 // Lose once and you're out: no repechage, no bronze fight. Both semi-final losers share 3rd.
+// The category's stored type must match the bracket that was actually built: when the
+// competitor list changes (e.g. 4 → 3), a knockout becomes a league and vice versa, and the
+// referee screens and medal tables read this type.
+function syncCatMethod(cat, br){
+  if(!cat||!br||cat.method==='offline') return;
+  const method=br.type==='league'?'league':'knockout';
+  if(cat.method===method) return;
+  cat.method=method;
+  const c=(allCategories||[]).find(x=>String(x.id)===String(cat.id)); if(c) c.method=method;
+  DB.updateCategory(cat.id,{method}).catch(e=>console.warn('sync method:',e));
+}
 function isSingleElim(cat){ return /^\s*👑/.test(String(cat&&cat.name||'')); }
 // Pick the structure for a category. A champions bracket that was already saved in the
 // old shape (with consolation / league matches) keeps that shape until it is rebuilt.
@@ -1516,6 +1527,7 @@ async function rebuildCategory(catId, keepMode, removedId){
   const br=buildFor(cat, comps, null);   // a rebuild always uses the category's current structure
   if(!br){ setStatus('שגיאה בבניית העץ'); document.getElementById('ba-actions').style.display='flex'; return; }
   br.catName=cat.name; br.catDbId=catId;
+  syncCatMethod(cat, br);
 
   // 3. Re-apply finished results — but ONLY where the pairing is structurally valid
   //    in the NEW tree. A result is kept only if BOTH fighters legitimately occupy
@@ -1633,6 +1645,7 @@ async function buildAllCategories(){
     try{
       const br=buildFor(cat, comps, null);
       if(!br){ empty++; continue; }
+      syncCatMethod(cat, br);
       br.catName=cat.name; br.catDbId=cat.id;
       await saveAllMatchesToDB(br, cat.id);
       built++;
@@ -1714,6 +1727,7 @@ async function ldCat(catId, el){
 
   // Build bracket
   const br=buildFor(cat, comps, cat.matches);
+  syncCatMethod(cat, br);
   br.catName=cat.name;
   br.catTatami=cat.tatami_id||null;
   // stamp every match with the category's tatami so a later save keeps it
