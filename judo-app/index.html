@@ -697,6 +697,9 @@ function removeCat(idx){
 
 function removeFromCat(catId,compId){
   const c=C();if(!c)return;
+  // In the database a competitor belongs to exactly one category, so removing from the category = removing the competitor
+  const idx=c.competitors.findIndex(x=>String(x.id)===String(compId));
+  if(idx>=0) return removeComp(idx);
   const cat=c.categories.find(ct=>String(ct.id)===String(catId));
   if(!cat)return;
   cat.competitors=cat.competitors.filter(id=>String(id)!==String(compId));
@@ -758,12 +761,31 @@ async function addCompManual(){
   }
 }
 
-function removeComp(idx){
+async function removeComp(idx){
   const c=C();if(!c)return;
+  const target=c.competitors[idx]; if(!target) return;
+  if(!confirm(`להסיר את "${target.name}"?`)) return;
+  if(target.dbId){
+    const cat=c.categories.find(ct=>ct.competitors.some(id=>String(id)===String(target.id)));
+    const catDbId=cat?.dbId||null;
+    // If the category already has a bracket, the bracket must be rebuilt without this player
+    let ms=[];
+    if(catDbId){ try{ ms=await DB.getMatches(catDbId)||[]; }catch(e){} }
+    if(ms.length){
+      const done=ms.filter(m=>m.status==='done'&&m.win_reason!=='bye').length;
+      if(!confirm(`לקטגוריה "${cat.name}" כבר נבנה עץ.\nהסרת המתחרה תבנה את העץ מחדש בלעדיו`+
+        (done?` (${done} קרבות שהסתיימו יישמרו במידת האפשר)`:'')+`.\n\nלהמשיך?`)) return;
+      location.href=`bracket.html?rebuild=${encodeURIComponent(catDbId)}&keep=keep&removed=${encodeURIComponent(target.dbId)}`;
+      return;
+    }
+    try{ await DB.deleteCompetitor(target.dbId); }
+    catch(e){ console.error('remove competitor:',e); showAlert('error','⚠ שגיאה בהסרת המתחרה — לא נשמר'); return; }
+  }
   const removed=c.competitors.splice(idx,1)[0];
   c.categories.forEach(cat=>{cat.competitors=cat.competitors.filter(id=>String(id)!==String(removed.id));cat.method=getMethod(cat.competitors.length);});
   c.categories=c.categories.filter(cat=>cat.competitors.length>0||!cat.fromExcel);
   renderDash();
+  showAlert('success',`✓ ${removed.name} הוסר`);
 }
 
 function editCompTatami(idx){
@@ -1229,7 +1251,7 @@ function renderCatTab(c){
     return `<div class="cat-card">
       <div class="cat-card-header">
         <div class="cat-card-title">${cat.name}</div>
-        ${methodLabel(cat.method)}
+        ${/^\s*👑/.test(cat.name)?'<span class="method-badge method-knockout">נוקאאוט ישיר (ללא ניחומים)</span>':methodLabel(cat.method)}
         <span class="badge ${comps.length>=2?'badge-green':'badge-red'}">${comps.length} מתחרים</span>
         ${cat.duration?`<span class="badge badge-blue">${cat.duration}ש'</span>`:''}
         <button class="btn btn-ghost btn-sm btn-icon" onclick="removeCat(${i})" style="margin-right:auto">✕</button>
@@ -1595,6 +1617,13 @@ function calcPlaces(matches, comps, isLeague, catId){
         if(wComp&&!places.find(p=>p.comp?.id===wComp.id)) places.push({place:3,comp:wComp});
         if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:5,comp:lComp});
       });
+    // Straight knockout (champion of champions — no consolation matches): both semi-final losers are 3rd
+    if(!matches.some(m=>m.stage_type==='R'||m.stage_type==='L')){
+      matches.filter(m=>m.stage==='חצי גמר'&&m.status==='done'&&m.win_reason!=='bye'&&m.winner_id).forEach(m=>{
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:3,comp:lComp});
+      });
+    }
   }
 
   // Small category rule: up to 6 competitors → 1st, 2nd, everyone else 3rd
