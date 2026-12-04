@@ -898,7 +898,7 @@ async function createChamp(){
       const comps=cat.competitors||[];
       // Find final winner (knockout) or league leader
       let champ=null;
-      if(cat.method==='league'){
+      if(cat.method==='league'||matches.some(m=>m.stage_type==='L')){
         const pts={};
         comps.forEach(cp=>pts[cp.id]=0);
         matches.filter(m=>m.status==='done'&&m.winner_id).forEach(m=>{pts[m.winner_id]=(pts[m.winner_id]||0)+2;});
@@ -1532,7 +1532,7 @@ async function exportMedals(){
     for(const cat of (cats||[])){
       const comps = cat.competitors||[];
       const matches = cat.matches||[];
-      const isLeague = cat.method==='league';
+      const isLeague = cat.method==='league' || matches.some(m=>m.stage_type==='L');
 
       // Calculate places using same logic as bracket.html
       const places = calcPlaces(matches, comps, isLeague, cat.id);
