@@ -1073,6 +1073,9 @@ function playSound(type){
   }catch(e){}
 }
 
+// Warm the local copies in the background, so ambience opens instantly and the scoring sounds are current
+setTimeout(()=>{ try{ MediaCloud.syncSounds(); MediaCloud.get('ambience').catch(()=>{}); }catch(e){} },2500);
+
 let flipped=false;
 function toggleFlip(){
   flipped=!flipped;
@@ -1138,8 +1141,8 @@ async function openAmbience(){
   ov.classList.add('show');
   try{ mirrorChannel && mirrorChannel.postMessage({type:'ambience',action:'open'}); }catch(e){}
   try{
-    if(typeof MediaStore==='undefined') throw new Error('no MediaStore');
-    const rec=await MediaStore.get('ambience');
+    if(typeof MediaCloud==='undefined') throw new Error('no MediaCloud');
+    const rec=await MediaCloud.get('ambience',p=>{ const el=document.getElementById('amb-empty'); if(el) el.textContent='טוען מסך אווירה… '+Math.round(p*100)+'%'; });
     if(!rec?.blob){
       body.innerHTML='<div id="amb-empty">לא הועלה מסך אווירה.<br>העלה סרטון או תמונה בהגדרות התחרות בלוח הבקרה.</div>';
       return;
