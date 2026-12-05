@@ -1196,6 +1196,15 @@ async function loadRealMatches(){
   }
 }
 
+// Start a waiting champion-of-champions tournament as soon as all its categories have finished
+setInterval(async()=>{
+  try{
+    const cid=localStorage.getItem('judo_active_comp'); if(!cid||typeof ChampAuto==='undefined') return;
+    const made=await ChampAuto.run(cid);
+    if(made.length){ toast('👑 '+made.join(', ')+' התחיל — כל הקטגוריות הסתיימו'); await loadRealMatches(); }
+  }catch(e){}
+},15000);
+
 // Initial load — and auto-spread if we just came from "build all"
 (async function(){
   await loadRealMatches();
