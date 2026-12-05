@@ -470,24 +470,8 @@ document.addEventListener('click',e=>{
 function stPlaces(matches, comps, isLeague, catId){
   const places = [];
   if(isLeague){
-    const allDone = matches.every(m=>m.status==='done');
-    if(!allDone) return places;
-    const scores={};
-    comps.forEach(c=>scores[c.id]={comp:c,pts:0,wins:0});
-    matches.forEach(m=>{
-      if(m.status!=='done') return;
-      const wComp=comps.find(c=>c.id===m.winner_id);
-      if(wComp){scores[wComp.id].pts+=2;scores[wComp.id].wins++;}
-    });
-    const sorted=Object.values(scores).sort((a,b)=>b.pts-a.pts||b.wins-a.wins);
-    let manual={};
-    try{ manual=JSON.parse(localStorage.getItem('judo_league_places_'+catId)||'{}'); }catch(e){}
-    if(Object.keys(manual).length){
-      sorted.sort((a,b)=>(manual[a.comp.id]||99)-(manual[b.comp.id]||99)||b.pts-a.pts);
-      sorted.forEach((s,i)=>places.push({place:manual[s.comp.id]||i+1,comp:s.comp}));
-    } else {
-      sorted.forEach((s,i)=>places.push({place:i+1,comp:s.comp}));
-    }
+    // shared rule (db.js): an undecided tie gives no places yet
+    LeaguePlaces.rank(matches, comps, catId).places.forEach(p=>places.push(p));
   } else {
     const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done');
     if(fin){
@@ -523,7 +507,7 @@ function stPlaces(matches, comps, isLeague, catId){
     });
   }
   try{
-    const koManual=JSON.parse(localStorage.getItem('judo_ko_places_'+catId)||'{}');
+    const koManual=ManualPlaces.get(catId,'ko');
     if(Object.keys(koManual).length){
       places.forEach(p=>{ if(p.comp&&koManual[p.comp.id]!=null) p.place=koManual[p.comp.id]; });
     }
@@ -622,7 +606,10 @@ function openBracket(playerName, catName){
   let html='';
 
   // ── Podium (medals) if we can determine them ──
-  const podium=computePlaces(matches, cat.method==='league');
+  const podium=computePlaces(matches, cat.method==='league', cat.leagueRank);
+  if(cat.leagueRank&&cat.leagueRank.needsChoice){
+    html+='<div class="vb-podium"><div class="vb-podium-h">⚖ תיקו בניצחונות — המקומות ייקבעו על ידי מנהל התחרות</div></div>';
+  }
   if(podium.length){
     html+='<div class="vb-podium"><div class="vb-podium-h">🏆 מדליות</div>';
     const ic={1:'🥇',2:'🥈',3:'🥉'};
@@ -852,8 +839,13 @@ function vbCard(m, playerName){
 }
 
 // Determine medals from finished matches (final → 1st/2nd, bronze → 3rd)
-function computePlaces(matches, isLeague){
+function computePlaces(matches, isLeague, leagueRank){
   const out=[];
+  if(isLeague&&leagueRank){
+    if(!leagueRank.complete||leagueRank.needsChoice) return [];
+    leagueRank.places.filter(p=>p.place<=3).forEach(p=>out.push({place:p.place,name:p.comp.name}));
+    return out;
+  }
   if(isLeague){
     // count wins
     const wins={};
@@ -956,8 +948,10 @@ async function loadRealData(){
     // Update CATEGORIES for the cats tab
     CATEGORIES.length=0;
     cats.forEach(cat=>{
+      const _isLg=cat.method==='league'||(cat.matches||[]).some(m=>m.stage_type==='L');
       CATEGORIES.push({
         name:cat.name,
+        leagueRank:_isLg?LeaguePlaces.rank(cat.matches||[],cat.competitors||[],cat.id):null,
         method:(cat.method==='league'||(cat.matches||[]).some(m=>m.stage_type==='L'))?'league':(cat.method||'knockout'),
         comps:(cat.competitors||[]).map(c=>c.name),
         status:cat.status||'pending',
