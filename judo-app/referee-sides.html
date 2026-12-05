@@ -421,14 +421,15 @@ body.qpanel-open #queue-panel{transform:translateX(0);}
     <div class="side-mh"><div class="side-mt">⏱ שנה זמן קרב</div><button class="side-btn side-btn-s" onclick="document.getElementById('dur-ov').classList.add('h')">✕</button></div>
     <div class="side-mb">
       <div style="font-size:12px;color:#8a8fa0;margin-bottom:12px">ישפיע על כל הקרבות הבאים במזרן זה</div>
-      <div class="side-fg"><label>זמן קרב (שניות)</label>
-        <input type="number" class="side-fc" id="dur-val" value="180" min="30" max="600" step="30">
+      <div class="side-fg"><label>זמן קרב בשניות — או בחר זמן קבוע</label>
+        <input type="number" class="side-fc" id="dur-val" value="180" min="10" max="900" step="1">
       </div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;">
+        <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=60" style="font-size:11px;padding:4px 10px">1:00</button>
+        <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=90" style="font-size:11px;padding:4px 10px">1:30</button>
         <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=120" style="font-size:11px;padding:4px 10px">2:00</button>
-        <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=180" style="font-size:11px;padding:4px 10px">3:00</button>
+        <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=150" style="font-size:11px;padding:4px 10px">2:30</button>
         <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=240" style="font-size:11px;padding:4px 10px">4:00</button>
-        <button class="side-btn side-btn-s" onclick="document.getElementById('dur-val').value=300" style="font-size:11px;padding:4px 10px">5:00</button>
       </div>
     </div>
     <div class="side-mf">
@@ -909,6 +910,9 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
     const compId=localStorage.getItem('judo_active_comp');
     if(!compId){ showToast('⚠ אין תחרות פעילה'); return; }
     
+    // A champion-of-champions tournament that was waiting for its categories starts the moment
+    // the last of them has finished — so its matches can be picked up right here.
+    try{ if(typeof ChampAuto!=='undefined') await ChampAuto.run(compId); }catch(e){}
     const cats=await DB.getCategories(compId);
     // A match's mat is its OWN tatami_id (set when a match is moved to another mat in the
     // control screen), falling back to its category's mat — the same rule the control screen uses.
@@ -1297,7 +1301,7 @@ function openChangeDuration(){
 
 function confirmDuration(){
   const newDur = +document.getElementById('dur-val').value;
-  if(newDur < 30 || newDur > 600){ alert('זמן לא תקין'); return; }
+  if(!(newDur >= 10 && newDur <= 900)){ alert('זמן לא תקין — בין 10 שניות ל-15 דקות'); return; }
   matchDuration = newDur;
   if(status === 'idle') timeLeft = matchDuration;
   document.getElementById('dur-ov').classList.add('h');
