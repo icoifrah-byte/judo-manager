@@ -66,6 +66,25 @@ body{background:var(--bg);color:var(--text);font-family:'Heebo',Arial,sans-serif
 .li .btn{margin-right:auto;}
 #toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#222634;border:1px solid var(--border);padding:10px 20px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:50;}
 #toast.show{opacity:1;}
+#ties{display:none;background:#3b2c06;border:2px solid var(--accent);border-radius:14px;padding:14px 16px;margin-bottom:16px;animation:tiePulse 1.6s ease-in-out infinite;}
+@keyframes tiePulse{0%,100%{box-shadow:0 0 0 0 rgba(232,200,74,.55);}50%{box-shadow:0 0 0 7px rgba(232,200,74,0);}}
+.ties-h{font-size:20px;font-weight:900;color:var(--accent);}
+.ties-h span{font-size:14px;color:#f3e3a6;font-weight:600;}
+.ties-sub{color:#e9dcae;font-size:13px;margin:3px 0 8px;}
+.ties-sub b{color:#ffd0d0;}
+.tie-cat{background:rgba(0,0,0,.28);border-radius:10px;padding:8px 12px;margin-top:8px;}
+.tie-name{font-weight:800;font-size:16px;margin-bottom:4px;}
+.tie-name a{font-size:12px;color:var(--accent);font-weight:600;margin-right:8px;}
+.tie-row{display:flex;align-items:center;gap:12px;padding:5px 0;border-top:1px solid rgba(255,255,255,.08);}
+.tie-who{flex:1;font-size:15px;}
+.tie-row .g{color:var(--text2);font-size:12px;}
+.tie-btns{display:flex;gap:5px;}
+.pbtn{width:34px;height:34px;border-radius:50%;border:2px solid #5d6377;background:var(--surface2);color:var(--text);font-weight:900;font-size:15px;cursor:pointer;font-family:inherit;}
+.pbtn:hover{border-color:var(--accent);}
+.pbtn.on.pb1{background:var(--gold);border-color:var(--gold);color:#111;}
+.pbtn.on.pb2{background:var(--silver);border-color:var(--silver);color:#111;}
+.pbtn.on.pb3{background:var(--bronze);border-color:var(--bronze);color:#111;}
+.tie-in{color:var(--accent);font-weight:700;padding:10px 0;text-align:center;border-top:1px solid var(--border);}
 @media(max-width:900px){.cols,.lower{grid-template-columns:1fr;}}
 </style>
 </head>
@@ -83,6 +102,7 @@ body{background:var(--bg);color:var(--text);font-family:'Heebo',Arial,sans-serif
 
 <div class="wrap">
   <div id="banner"></div>
+  <div id="ties"></div>
   <div class="cols">
     <div class="side" ondragover="sOver(event)" ondragleave="sLeave(event)" ondrop="sDrop(event,'right')"><div class="side-title">פודיום ימין <small id="cnt-right"></small></div><div id="q-right"></div></div>
     <div class="side" ondragover="sOver(event)" ondragleave="sLeave(event)" ondrop="sDrop(event,'left')"><div class="side-title">פודיום שמאל <small id="cnt-left"></small></div><div id="q-left"></div></div>
@@ -105,6 +125,7 @@ const compId = new URLSearchParams(location.search).get('comp') || localStorage.
 let ST = null;          // podium state
 let CATS = [];          // categories from DB
 let WAITING = [];       // names of categories still competing
+let TIES = [];          // finished leagues with a tie the manager still has to break: [{cat, lr}]
 let busy = false;
 
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -121,24 +142,8 @@ function normState(p){
 function calcPlaces(matches, comps, isLeague, catId){
   const places = [];
   if(isLeague){
-    const allDone = matches.every(m=>m.status==='done');
-    if(!allDone) return places;
-    const scores={};
-    comps.forEach(c=>scores[c.id]={comp:c,pts:0,wins:0});
-    matches.forEach(m=>{
-      if(m.status!=='done') return;
-      const wComp=comps.find(c=>c.id===m.winner_id);
-      if(wComp){scores[wComp.id].pts+=2;scores[wComp.id].wins++;}
-    });
-    const sorted=Object.values(scores).sort((a,b)=>b.pts-a.pts||b.wins-a.wins);
-    let manual={};
-    try{ manual=JSON.parse(localStorage.getItem('judo_league_places_'+catId)||'{}'); }catch(e){}
-    if(Object.keys(manual).length){
-      sorted.sort((a,b)=>(manual[a.comp.id]||99)-(manual[b.comp.id]||99)||b.pts-a.pts);
-      sorted.forEach((s,i)=>places.push({place:manual[s.comp.id]||i+1,comp:s.comp}));
-    } else {
-      sorted.forEach((s,i)=>places.push({place:i+1,comp:s.comp}));
-    }
+    // shared rule (db.js): an undecided tie gives no places — see the ⚖ box at the top
+    LeaguePlaces.rank(matches, comps, catId).places.forEach(p=>places.push(p));
   } else {
     const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done');
     if(fin){
@@ -175,7 +180,7 @@ function calcPlaces(matches, comps, isLeague, catId){
     });
   }
   try{
-    const koManual=JSON.parse(localStorage.getItem('judo_ko_places_'+catId)||'{}');
+    const koManual=ManualPlaces.get(catId,'ko');
     if(Object.keys(koManual).length){
       places.forEach(p=>{ if(p.comp&&koManual[p.comp.id]!=null) p.place=koManual[p.comp.id]; });
     }
@@ -190,7 +195,9 @@ function catResult(cat){
   if(!ms.some(m=>m.status==='done'&&m.winner_id&&m.win_reason!=='bye')) return null;
   const open=ms.some(m=>['pending','live','suspended'].includes(m.status)&&m.blue_id&&m.white_id&&m.win_reason!=='bye');
   if(open) return null;
-  const places=calcPlaces(ms,comps,cat.method==='league'||ms.some(m=>m.stage_type==='L'),cat.id)
+  const isLeague=cat.method==='league'||ms.some(m=>m.stage_type==='L');
+  if(isLeague){ const lr=LeaguePlaces.rank(ms,comps,cat.id); if(lr.needsChoice) return {tie:true,lr}; }
+  const places=calcPlaces(ms,comps,isLeague,cat.id)
     .filter(p=>p.comp&&p.place>=1&&p.place<=3)
     .sort((a,b)=>a.place-b.place||String(a.comp.name).localeCompare(String(b.comp.name),'he'))
     .map(p=>({place:p.place,id:p.comp.id,name:p.comp.name||'',club:p.comp.club||''}));
@@ -207,8 +214,14 @@ async function loadComp(){
 // Merge fresh results into the state: add newly finished categories, refresh snapshots
 function mergeResults(st){
   const byId={}; CATS.forEach(c=>byId[c.id]=c);
-  const results={}; WAITING=[];
-  CATS.forEach(c=>{ const r=catResult(c); if(r) results[c.id]=r; else if(c.method!=='offline'&&(c.competitors||[]).length) WAITING.push(c.name); });
+  const results={}; WAITING=[]; TIES=[];
+  CATS.forEach(c=>{
+    const r=catResult(c);
+    if(r&&r.tie) TIES.push({cat:c,lr:r.lr});
+    else if(r) results[c.id]=r;
+    else if(c.method!=='offline'&&(c.competitors||[]).length) WAITING.push(c.name);
+  });
+  const tieIds=new Set(TIES.map(t=>String(t.cat.id)));
   // drop categories that were deleted
   ['right','left'].forEach(s=>{ st[s]=st[s].filter(id=>byId[id]); });
   const doneIds=new Set(st.done.map(d=>d.catId));
@@ -222,6 +235,7 @@ function mergeResults(st){
   [...st.right,...st.left].forEach(id=>{
     const nm=st.names[id]||byId[id]?.name||'';
     if(results[id]) snap[id]={name:nm,places:results[id].places};
+    else if(tieIds.has(String(id))) snap[id]={name:nm,places:[],tie:true};   // choice was cleared after it was queued
     else if(st.snap[id]) snap[id]={...st.snap[id],name:nm};
     else snap[id]={name:nm,places:[]};
   });
@@ -387,7 +401,7 @@ function grpHtml(side,id,i,n){
       <div><div class="nm">${esc(p.name)}</div>${p.club?`<div class="club">${esc(p.club)}</div>`:''}</div>
       ${cur?`<button class="btn btn-sm miss-btn${on?' on':''}" onclick="toggleMiss('${id}','${p.id}')">${on?'✕ לא קיבל מדליה':'לא קיבל מדליה'}</button>`:''}
     </div>`;
-  }).join('')||'<div class="empty">אין תוצאות לקטגוריה</div>';
+  }).join('')||(sn.tie?'<div class="tie-in">⚖ תיקו — בחר מקומות בתיבה הצהובה למעלה</div>':'<div class="empty">אין תוצאות לקטגוריה</div>');
   return `<div class="grp${cur?' cur':''}" draggable="true" data-id="${id}"
       ondragstart="dStart(event)" ondragend="dEnd()" ondragover="dOver(event)" ondragleave="dLeave(event)" ondrop="dDrop(event,'${side}')">
     <div class="grp-tag">${tag}</div>
@@ -407,8 +421,38 @@ function grpHtml(side,id,i,n){
     </div>`:''}
   </div>`;
 }
+// ── leagues that ended in a tie: the manager picks the places here (or in the tree) ──
+function tiesHtml(){
+  if(!TIES.length) return '';
+  return `<div class="ties-h">⚖ תיקו בליגה — צריך לבחור מקומות ידנית <span>(${TIES.length})</span></div>
+    <div class="ties-sub">הקטגוריה תעלה לפודיום רק אחרי שתבחר. מספיק לבחור את כולם חוץ מהאחרון.${ManualPlaces._noCol?' <b>הבחירה תישמר רק במחשב הזה עד שתריץ places-migration.sql</b>':''}</div>`+
+    TIES.map(t=>{
+      const n=t.lr.standings.length, cid=String(t.cat.id);
+      return `<div class="tie-cat"><div class="tie-name">${esc(t.cat.name)} <a href="bracket.html?cat=${encodeURIComponent(cid)}" target="_blank">פתח בעץ ↗</a></div>`+
+        t.lr.standings.map(r=>{
+          const pid=String(r.comp.id), cur=t.lr.chosen[pid];
+          return `<div class="tie-row"><div class="tie-who"><b>${esc(r.comp.name)}</b>${r.comp.club?` <span class="g">· ${esc(r.comp.club)}</span>`:''}</div>
+            <div class="g">${r.wins} נ׳ · ${r.losses} ה׳</div>
+            <div class="tie-btns">${Array.from({length:n},(_,i)=>i+1).map(p=>`<button class="pbtn pb${p}${cur===p?' on':''}" onclick="pickTie('${cid}','${pid}',${p})">${p}</button>`).join('')}</div></div>`;
+        }).join('')+'</div>';
+    }).join('');
+}
+async function pickTie(catId,compId,place){
+  const cur=ManualPlaces.get(catId,'league');
+  if(+cur[compId]===place) delete cur[compId];
+  else { Object.keys(cur).forEach(k=>{ if(+cur[k]===place) delete cur[k]; }); cur[compId]=place; }
+  try{ await ManualPlaces.set(catId,'league',cur); }
+  catch(e){ console.error('tie pick:',e); toast('⚠ הבחירה לא נשמרה'); return; }
+  // show the pick right away, then refresh (a resolved category moves into the podium queue)
+  const t=TIES.find(x=>String(x.cat.id)===String(catId));
+  if(t){ t.lr=LeaguePlaces.rank(t.cat.matches||[],t.cat.competitors||[],catId); render(); }
+  if(t&&!t.lr.needsChoice) toast('✓ המקומות נקבעו — הקטגוריה עברה לפודיום');
+  const go=()=>{ if(busy) return setTimeout(go,200); sync(false); }; go();
+}
+
 function render(){
   if(!ST) return;
+  const tb=document.getElementById('ties'); tb.innerHTML=tiesHtml(); tb.style.display=TIES.length?'block':'none';
   ['right','left'].forEach(s=>{
     const a=ST[s];
     document.getElementById('q-'+s).innerHTML=a.length?a.map((id,i)=>grpHtml(s,id,i,a.length)).join(''):'<div class="empty">אין קטגוריה שמחכה לפודיום הזה</div>';
