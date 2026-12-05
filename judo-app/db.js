@@ -486,6 +486,159 @@ const MediaCloud = {
 };
 window.MediaCloud = MediaCloud;
 
+
+// ══════════════════════════════════════════
+// ChampAuto — "champion of champions" waits until EVERY chosen category has finished.
+// The tournament is saved as a category with status 'waiting' and champ_sources = [category ids].
+// run() checks the waiting ones; when all their categories are over it enters the champions
+// and builds the straight-knockout matches (same structure as bracket.html's buildSE).
+// It's called by the referee screens (on every "next match"), the control screen and the
+// manager. A lock (waiting → building, done in one database step) stops two screens
+// from building the same tournament twice.
+// ══════════════════════════════════════════
+const ChampAuto = {
+  _busy: false,
+  SEEDS: {
+    4:[1,2,3,4],
+    8:[1,8,4,5,3,6,2,7],
+    16:[1,16,8,9,5,12,4,13,3,14,6,11,7,10,2,15],
+    32:[1,32,16,17,8,25,9,24,5,28,12,21,4,29,13,20,3,30,14,19,6,27,11,22,7,26,10,23,2,31,15,18],
+  },
+
+  // 1st place of a category → {done:true, champ} once it is over, {done:false} while it is still running
+  champion(cat) {
+    const ms = cat.matches || [], comps = cat.competitors || [];
+    if (!comps.length) return { done: true, champ: null };
+    const real = m => m.blue_id && m.white_id && m.win_reason !== 'bye';
+    if (comps.length === 1 && !ms.some(real)) return { done: true, champ: comps[0] };
+    if (!ms.length) return { done: false };                                   // bracket not built yet
+    if (ms.some(m => ['pending', 'live', 'suspended'].includes(m.status) && real(m))) return { done: false };
+    let champ = null;
+    const isLeague = cat.method === 'league' || ms.some(m => m.stage_type === 'L');
+    if (isLeague) {
+      if (!ms.every(m => m.status === 'done' || m.status === 'bye')) return { done: false };
+      const s = {}; comps.forEach(c => s[c.id] = { c, pts: 0, wins: 0 });
+      ms.forEach(m => { if (m.status === 'done' && s[m.winner_id]) { s[m.winner_id].pts += 2; s[m.winner_id].wins++; } });
+      let order = Object.values(s).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
+      let manual = {}; try { manual = JSON.parse(localStorage.getItem('judo_league_places_' + cat.id) || '{}'); } catch (e) {}
+      if (Object.keys(manual).length) order.sort((a, b) => (manual[a.c.id] || 99) - (manual[b.c.id] || 99) || b.pts - a.pts);
+      champ = order[0] && order[0].c;
+    } else {
+      const fin = ms.find(m => m.stage === 'גמר' && m.status === 'done' && m.winner_id);
+      if (fin) champ = comps.find(c => c.id === fin.winner_id) || null;
+    }
+    try {   // a 1st place set by hand on the bracket page wins (same as the medal tables)
+      const ko = JSON.parse(localStorage.getItem('judo_ko_places_' + cat.id) || '{}');
+      const first = Object.keys(ko).find(id => +ko[id] === 1);
+      if (first) champ = comps.find(c => String(c.id) === String(first)) || champ;
+    } catch (e) {}
+    return champ ? { done: true, champ } : { done: false };
+  },
+
+  // Status of every chosen category of one waiting tournament (for the manager screen)
+  sourcesStatus(champCat, cats) {
+    return (champCat.champ_sources || []).map(id => {
+      const c = (cats || []).find(x => String(x.id) === String(id));
+      if (!c) return { id, name: '(קטגוריה נמחקה)', done: true, champ: null, missing: true };
+      return { id, name: c.name, ...this.champion(c) };
+    });
+  },
+
+  // Straight knockout rows — identical to bracket.html buildSE() + saveAllMatchesToDB()
+  buildRows(cat, comps) {
+    const n = comps.length;
+    if (n < 2) return [];
+    const ms = [];
+    if (n === 2) {
+      ms.push({ id: 1, stage: 'גמר', type: 'F', b: comps[0], w: comps[1], wTo: null });
+    } else {
+      const sz = n <= 4 ? 4 : n <= 8 ? 8 : n <= 16 ? 16 : 32;
+      const slots = this.SEEDS[sz].map(s => comps[s - 1] || null);
+      const nwc = Math.log2(sz), names = ['גמר', 'חצי גמר', 'רבע גמר', 'שמינית גמר', '1/16'];
+      const cols = []; let id = 1;
+      for (let col = 0; col < nwc; col++) {
+        const arr = [];
+        for (let i = 0; i < sz / Math.pow(2, col + 1); i++) {
+          const m = { id: id++, stage: names[nwc - 1 - col] || 'קרב', type: col === nwc - 1 ? 'F' : 'W',
+                      b: col === 0 ? slots[i * 2] : null, w: col === 0 ? slots[i * 2 + 1] : null, wTo: null };
+          arr.push(m); ms.push(m);
+        }
+        cols.push(arr);
+      }
+      for (let col = 0; col < nwc - 1; col++)
+        cols[col].forEach((m, i) => { m.wTo = { id: cols[col + 1][Math.floor(i / 2)].id, s: i % 2 === 0 ? 'blue' : 'white' }; });
+      // a first-round player without an opponent goes straight to the next round
+      cols[0].forEach(m => {
+        const one = (m.b && !m.w) ? m.b : (!m.b && m.w) ? m.w : null;
+        if (!one) return;
+        m.bye = one;
+        const nx = ms.find(x => x.id === m.wTo.id);
+        if (m.wTo.s === 'blue') nx.b = one; else nx.w = one;
+      });
+    }
+    return ms.map(m => ({
+      category_id: cat.id, match_num: m.id, stage: m.stage, stage_type: m.type,
+      tatami_id: cat.tatami_id || null,
+      blue_id: m.b ? m.b.id : null, white_id: m.w ? m.w.id : null,
+      status: m.bye ? 'bye' : 'pending',
+      winner_id: m.bye ? m.bye.id : null, win_reason: m.bye ? 'bye' : null,
+      score: { bI: 0, bW: 0, bY: 0, bS: 0, wI: 0, wW: 0, wY: 0, wS: 0 },
+      is_offline: false, order_in_tatami: m.id, susp: null,
+      w_to_match: m.wTo ? m.wTo.id : null, w_to_side: m.wTo ? m.wTo.s : null,
+      l_to_match: null, l_to_side: null,
+    }));
+  },
+
+  async _setStatusIf(id, from, to) {
+    const res = await fetch(`${SUPA_URL}/rest/v1/categories?id=eq.${id}&status=eq.${from}`, {
+      method: 'PATCH',
+      headers: MediaCloud._headers(true, { 'Content-Type': 'application/json', Prefer: 'return=representation' }),
+      body: JSON.stringify({ status: to }),
+    });
+    if (!res.ok) return false;
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) && rows.length > 0;
+  },
+
+  // Start every waiting tournament whose categories have all finished. Returns the names started.
+  async run(compId) {
+    if (!compId || !WRITE_SECRET || this._busy) return [];
+    this._busy = true;
+    const made = [];
+    try {
+      // cheap check first — almost always there is nothing waiting
+      const waiting = await supa('GET', `categories?competition_id=eq.${compId}&status=eq.waiting&select=id`);
+      if (!waiting || !waiting.length) return made;
+      const cats = await DB.getCategories(compId) || [];
+      for (const cc of cats.filter(c => c.status === 'waiting' && Array.isArray(c.champ_sources))) {
+        const st = this.sourcesStatus(cc, cats);
+        if (!st.length || st.some(s => !s.done)) continue;
+        if (!(await this._setStatusIf(cc.id, 'waiting', 'building'))) continue;   // another screen got it first
+        try {
+          const champs = st.filter(s => s.champ).map((s, i) => ({ category_id: cc.id, name: s.champ.name, club: s.champ.club || '', seed: i + 1 }));
+          try { await DB.deleteMatches(cc.id); } catch (e) {}
+          for (const old of (cc.competitors || [])) { try { await DB.deleteCompetitor(old.id); } catch (e) {} }
+          const rows = champs.length ? (await DB.upsertCompetitors(champs) || []) : [];
+          const comps = champs.map((ch, i) => rows.find(r => +r.seed === ch.seed) || rows[i] || null).filter(Boolean);
+          const matchRows = this.buildRows(cc, comps);
+          if (matchRows.length) await DB.upsertMatches(matchRows);
+          await DB.updateCategory(cc.id, { status: 'pending', method: 'knockout' });
+          made.push(cc.name);
+        } catch (e) {
+          console.warn('champion tournament build:', e);
+          try { await DB.updateCategory(cc.id, { status: 'waiting' }); } catch (_) {}
+        }
+      }
+    } catch (e) {
+      console.warn('ChampAuto:', e);
+    } finally {
+      this._busy = false;
+    }
+    return made;
+  },
+};
+window.ChampAuto = ChampAuto;
+
 // ── Export ──
 window.DB = DB;
 window.getActiveCompId = getActiveCompId;
