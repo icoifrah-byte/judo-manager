@@ -277,7 +277,7 @@ td{padding:9px 12px;font-size:13px;}
     <!-- CHAMPION OF CHAMPIONS -->
     <div id="t-champ" style="display:none">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px">
-        <div style="font-size:13px;color:var(--text2)">טורניר נוקאאוט ללא ניחומים. האלוף מכל קטגוריה שנבחרת נכנס.</div>
+        <div style="font-size:13px;color:var(--text2)">טורניר נוקאאוט ללא ניחומים. האלוף מכל קטגוריה שנבחרת נכנס — הטורניר מתחיל לבד כשכל הקטגוריות שנבחרו הסתיימו.</div>
         <button class="btn btn-purple btn-sm" onclick="openChampModal()">+ טורניר חדש</button>
       </div>
       <div id="champ-list"></div>
@@ -483,12 +483,14 @@ td{padding:9px 12px;font-size:13px;}
     <div class="modal-body">
       <div class="form-grid cols1" style="gap:16px">
         <div class="form-group"><label>שם הטורניר</label><input type="text" class="form-control" id="champ-name" placeholder="אלוף האלופים 2025"></div>
+        <div class="form-group"><label>מזרן</label><select class="form-control" id="champ-tatami" style="max-width:180px"></select></div>
         <div class="form-group">
           <label>בחר קטגוריות – האלוף מכל קטגוריה ייכנס</label>
+          <div style="font-size:12px;color:var(--text2);margin-top:4px">אפשר לבחור גם קטגוריות שעוד לא הסתיימו: הטורניר יחכה, ויתחיל לבד ברגע שהאחרונה מביניהן תסתיים.</div>
           <div id="champ-cats" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;min-height:40px"></div>
         </div>
         <div id="champ-prev" style="display:none">
-          <div style="font-size:12px;color:var(--text2);margin-bottom:6px">מתחרים שייכנסו (אלוף כל קטגוריה):</div>
+          <div style="font-size:12px;color:var(--text2);margin-bottom:6px">מצב הקטגוריות שנבחרו:</div>
           <div id="champ-prev-list" style="display:flex;flex-wrap:wrap;gap:6px"></div>
         </div>
       </div>
@@ -840,41 +842,46 @@ function selectDisplay(type){
 // ════════════════════════════════
 // CHAMPION OF CHAMPIONS
 // ════════════════════════════════
-function openChampModal(){
+let _champCats=null;            // fresh categories from the database while the dialog is open
+async function openChampModal(){
   const c=C();if(!c)return;
-  // Populate tatami selector
   const tatSel=document.getElementById('champ-tatami');
   if(tatSel){
     let opts='';
     for(let i=1;i<=(c.tatami_count||1);i++) opts+=`<option value="${i}">מזרן ${i}</option>`;
     tatSel.innerHTML=opts;
   }
-  document.getElementById('champ-cats').innerHTML=c.categories.map(cat=>`
+  _champCats=null;
+  const list=c.categories.filter(cat=>!/^\s*👑/.test(cat.name)&&cat.method!=='offline'&&!/^🔌/.test(cat.name));
+  document.getElementById('champ-cats').innerHTML=list.map(cat=>`
     <label class="chk-label">
-      <input type="checkbox" value="${cat.id}" onchange="updateChampPrev()">
+      <input type="checkbox" value="${cat.dbId||cat.id}" onchange="updateChampPrev()">
       <span>${cat.name} (${cat.competitors.length})</span>
     </label>
   `).join('');
   document.getElementById('champ-prev').style.display='none';
   openModal('champ-modal');
+  try{ _champCats=await DB.getCategories(c.dbId)||[]; }catch(e){ _champCats=[]; }
+  updateChampPrev();
 }
 
 function updateChampPrev(){
-  const c=C();if(!c)return;
   const ids=[...document.querySelectorAll('#champ-cats input:checked')].map(i=>i.value);
   const prev=document.getElementById('champ-prev');
   if(!ids.length){prev.style.display='none';return;}
   prev.style.display='block';
-  const winners=ids.map(id=>{
-    const cat=c.categories.find(ct=>String(ct.id)===id);
-    if(!cat)return null;
-    // Find actual winner from bracket (match with place='final' and a winnerId)
-    // For now just show category name — winner determined after bracket is done
-    return {name:'יוכרע בעץ',cat:cat.name};
-  }).filter(Boolean);
-  document.getElementById('champ-prev-list').innerHTML=winners.map(w=>
-    `<div style="background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:4px 10px;font-size:12px"><span style="color:var(--text2)">${w.cat}</span> — <span style="color:var(--accent)">ממתין לתוצאות עץ</span></div>`
-  ).join('');
+  const st=ChampAuto.sourcesStatus({champ_sources:ids}, _champCats||[]);
+  const waiting=st.filter(s=>!s.done).length;
+  document.getElementById('champ-prev-list').innerHTML=st.map(s=>champChip(s)).join('')+
+    `<div style="flex-basis:100%;font-size:12px;margin-top:6px;color:${waiting?'var(--accent)':'var(--green,#4ae89a)'}">`+
+    (_champCats?(waiting?`⏳ ${waiting} קטגוריות עדיין מתחרות — הטורניר יתחיל לבד כשיסתיימו`:'✓ כל הקטגוריות הסתיימו — הטורניר יתחיל מיד'):'טוען מצב קטגוריות…')+`</div>`;
+}
+function champChip(s){
+  const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  const body=s.missing?'<span style="color:var(--red)">נמחקה</span>'
+    : s.done ? (s.champ?`<span style="color:var(--accent)">🥇 ${esc(s.champ.name)}</span>`:'<span style="color:var(--text2)">אין אלוף</span>')
+    : '<span style="color:var(--text2)">⏳ עדיין מתחרה</span>';
+  return `<div style="background:var(--bg);border:1px solid ${s.done?'var(--border)':'rgba(232,200,74,.35)'};border-radius:6px;padding:4px 10px;font-size:12px">${s.done&&!s.missing?'✓ ':''}<span style="color:var(--text2)">${esc(s.name)}</span> — ${body}</div>`;
 }
 
 async function createChamp(){
@@ -883,72 +890,35 @@ async function createChamp(){
   const catIds=[...document.querySelectorAll('#champ-cats input:checked')].map(i=>i.value);
   const tatamiId=+(document.getElementById('champ-tatami')?.value||1);
   if(catIds.length<2){alert('יש לבחור לפחות 2 קטגוריות');return;}
-  
   closeModal('champ-modal');
-  showAlert('success','⏳ יוצר טורניר...');
-  
+  showAlert('success','⏳ שומר טורניר...');
   try{
-    // 1. Find the champion (1st place) of each selected category
-    const champions=[];
-    const cats=await DB.getCategories(c.dbId);
-    for(const catId of catIds){
-      const cat=(cats||[]).find(x=>x.id===catId||x.id===String(catId));
-      if(!cat) continue;
-      const matches=cat.matches||[];
-      const comps=cat.competitors||[];
-      // Find final winner (knockout) or league leader
-      let champ=null;
-      if(cat.method==='league'||matches.some(m=>m.stage_type==='L')){
-        const pts={};
-        comps.forEach(cp=>pts[cp.id]=0);
-        matches.filter(m=>m.status==='done'&&m.winner_id).forEach(m=>{pts[m.winner_id]=(pts[m.winner_id]||0)+2;});
-        const best=Object.entries(pts).sort((a,b)=>b[1]-a[1])[0];
-        if(best) champ=comps.find(cp=>cp.id===best[0]);
-      } else {
-        const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done'&&m.winner_id);
-        if(fin) champ=comps.find(cp=>cp.id===fin.winner_id);
-      }
-      if(champ) champions.push({...champ,fromCat:cat.name});
-    }
-    
-    if(champions.length<2){
-      showAlert('error','⚠ אין מספיק אלופים — ודא שהקטגוריות הסתיימו');
-      return;
-    }
-    
-    // 2. Create new category in DB
-    const catRow=await DB.createCategory({
-      competition_id:c.dbId,
-      name:'👑 '+name,
-      method:'knockout',
-      status:'pending',
-      tatami_id:tatamiId,
-    });
-    const champCatId=catRow?.id||catRow?.[0]?.id;
-    if(!champCatId){ showAlert('error','⚠ שגיאה ביצירת קטגוריה'); return; }
-    
-    // 3. Add champions as competitors
-    const compRows=await DB.upsertCompetitors(
-      champions.map(ch=>({category_id:champCatId,name:ch.name,club:ch.club||'',seed:null}))
-    );
-    
-    // 4. Save to local state
-    c.champions.push({id:Date.now(),name,cat_ids:catIds,dbCatId:champCatId,tatami:tatamiId});
-    c.categories.push({id:champCatId,dbId:champCatId,name:'👑 '+name,method:'knockout',
-      status:'pending',tatamiId:tatamiId,competitors:[],fromExcel:false});
-    
+    // Saved as "waiting" with the chosen categories; ChampAuto starts it when they have all finished
+    const row=await DB.createCategory({competition_id:c.dbId,name:'👑 '+name,method:'knockout',status:'waiting',tatami_id:tatamiId,champ_sources:catIds});
+    if(!row?.id) throw new Error('no category id');
     document.getElementById('champ-name').value='';
-    renderDash();
-    showAlert('success',`✓ טורניר "${name}" נוצר עם ${champions.length} אלופים במזרן ${tatamiId} — פתח את עץ התחרות ליצירת הקרבות`);
+    const made=await ChampAuto.run(c.dbId);
+    try{ await loadCompDetails(S.activeId); }catch(e){}
+    renderDash(); loadChampTab(true);
+    if(made.length) showAlert('success',`✓ "${name}" התחיל — כל הקטגוריות הסתיימו והקרבות נבנו במזרן ${tatamiId}`);
+    else showAlert('success',`⏳ "${name}" נשמר — יתחיל לבד במזרן ${tatamiId} כשכל הקטגוריות שנבחרו יסתיימו`);
   }catch(e){
     console.error('createChamp:',e);
-    showAlert('error','⚠ שגיאה ביצירת טורניר');
+    showAlert('error', /champ_sources/.test(String(e&&e.message))
+      ? '⚠ צריך להריץ פעם אחת ב-Supabase (SQL Editor) את הקובץ champ-migration.sql'
+      : '⚠ שגיאה ביצירת טורניר');
   }
 }
 
-function deleteChamp(idx){
-  const c=C();if(!c)return;
-  c.champions.splice(idx,1);renderDash();
+async function cancelChamp(catId){
+  if(!confirm('לבטל את טורניר אלוף האלופים הזה?')) return;
+  try{ await DB.deleteCategory(catId); }catch(e){ showAlert('error','⚠ הביטול נכשל'); return; }
+  try{ await loadCompDetails(S.activeId); }catch(e){}
+  renderDash(); loadChampTab(true); showAlert('success','✓ הטורניר בוטל');
+}
+async function retryChamp(catId){
+  try{ await DB.updateCategory(catId,{status:'waiting'}); await ChampAuto.run(C()?.dbId); }catch(e){}
+  loadChampTab(true);
 }
 
 // ════════════════════════════════
@@ -1345,24 +1315,56 @@ async function assignCatToTatami(catName, tatamiId){
   }
 }
 
-function renderChampTab(c){
-  const el=document.getElementById('champ-list');
-  const empty=document.getElementById('champ-empty');
-  if(!c.champions.length){el.innerHTML='';empty.style.display='block';return;}
+function renderChampTab(c){ loadChampTab(false); }
+let _champTabAt=0, _champTabBusy=false;
+async function loadChampTab(force){
+  const c=C(); const el=document.getElementById('champ-list'), empty=document.getElementById('champ-empty');
+  if(!c||!el||!c.dbId) return;
+  if(_champTabBusy || (!force && Date.now()-_champTabAt<4000)) return;
+  _champTabBusy=true; _champTabAt=Date.now();
+  let cats=[];
+  try{ cats=await DB.getCategories(c.dbId)||[]; }catch(e){ _champTabBusy=false; return; }
+  _champTabBusy=false;
+  const champs=cats.filter(x=>/^\s*👑/.test(x.name)||Array.isArray(x.champ_sources));
+  if(!champs.length){ el.innerHTML=''; empty.style.display='block'; return; }
   empty.style.display='none';
-  el.innerHTML=c.champions.map((ch,i)=>{
-    const cats=ch.cat_ids.map(id=>c.categories.find(cat=>String(cat.id)===String(id))?.name||'?').join(' · ');
+  const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
+  el.innerHTML=champs.map(cc=>{
+    const st=Array.isArray(cc.champ_sources)?ChampAuto.sourcesStatus(cc,cats):[];
+    const doneN=st.filter(s=>s.done).length;
+    const nComp=(cc.competitors||[]).length, nM=(cc.matches||[]).filter(m=>m.status!=='bye').length;
+    const playedN=(cc.matches||[]).filter(m=>m.status==='done'&&m.win_reason!=='bye').length;
+    let badge, actions='';
+    if(cc.status==='waiting'){
+      badge=`<span style="color:var(--accent)">⏳ ממתין — ${doneN} מתוך ${st.length} קטגוריות הסתיימו</span>`;
+      actions=`<button class="btn btn-danger btn-sm" onclick="cancelChamp('${cc.id}')" style="margin-right:auto">🗑 בטל</button>`;
+    } else if(cc.status==='building'){
+      badge='<span style="color:var(--accent)">⚙️ בונה קרבות…</span>';
+      actions=`<button class="btn btn-secondary btn-sm" onclick="retryChamp('${cc.id}')">↻ נסה שוב</button>`;
+    } else {
+      badge=`<span style="color:var(--green,#4ae89a)">✓ פעיל — ${nComp} אלופים · ${playedN}/${nM} קרבות</span>`;
+      actions=`<button class="btn btn-primary btn-sm" onclick="location.href='bracket.html'">🌳 עץ התחרות</button>`;
+    }
     return `<div class="champ-card">
-      <div class="champ-card-title">👑 ${ch.name}</div>
-      <div style="font-size:12px;color:var(--text2);margin-bottom:10px">קטגוריות: ${cats}</div>
+      <div class="champ-card-title">👑 ${esc(cc.name.replace(/^\s*👑\s*/,''))} <span style="font-size:12px;color:var(--text2);font-weight:400">· מזרן ${cc.tatami_id||1}</span></div>
+      <div style="font-size:13px;margin-bottom:10px">${badge}</div>
+      ${st.length?`<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px">${st.map(s=>champChip(s)).join('')}</div>`:''}
       <div style="font-size:12px;color:var(--text2);margin-bottom:10px">פורמט: נוקאאוט ישיר – ללא בית ניחומים</div>
-      <div style="display:flex;gap:8px">
-        <button class="btn btn-primary btn-sm">⚡ צור קרבות</button>
-        <button class="btn btn-danger btn-sm" onclick="deleteChamp(${i})" style="margin-right:auto">🗑</button>
-      </div>
+      <div style="display:flex;gap:8px">${actions}</div>
     </div>`;
   }).join('');
 }
+
+// Start waiting champion tournaments as soon as their categories finish (the referee screens do it too)
+setInterval(async()=>{
+  const c=C(); if(!c||!c.dbId) return;
+  try{
+    const made=await ChampAuto.run(c.dbId);
+    if(made.length){ showAlert('success','👑 '+made.join(', ')+' התחיל — כל הקטגוריות הסתיימו'); try{ await loadCompDetails(S.activeId); }catch(e){} renderDash(); }
+  }catch(e){}
+  const tab=document.getElementById('t-champ');
+  if(tab && tab.style.display!=='none') loadChampTab(true);
+},15000);
 
 function syncSettings(c){
   document.getElementById('set-golden').checked=c.settings.golden_score;
