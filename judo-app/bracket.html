@@ -103,6 +103,41 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
 .spk:hover{border-color:var(--accent);}
 .spk.oc{opacity:.4;cursor:not-allowed;pointer-events:none;}
 .spk.pk{border-color:var(--accent);background:rgba(232,200,74,.07);}
+/* league tie: banner over the tree, tab mark, pick box in the results panel */
+#tie-bar{display:none;align-items:center;justify-content:center;gap:10px;padding:7px 18px;background:#4a1d12;color:#ffd9b8;border-bottom:2px solid #ff8a5c;font-size:13px;font-weight:700;flex-shrink:0;animation:tiePulse 1.6s ease-in-out infinite;}
+#tie-bar.show{display:flex;}
+@keyframes tiePulse{0%,100%{background:#4a1d12;}50%{background:#6b2a17;}}
+.tab.tie{color:#ff8a5c;}
+.tab.tie::before{content:'⚖';margin:0 5px;}
+.tie-box{margin:8px;padding:10px;border:2px solid #ff8a5c;border-radius:8px;background:rgba(255,138,92,.12);text-align:center;animation:tiePulse2 1.6s ease-in-out infinite;}
+@keyframes tiePulse2{0%,100%{box-shadow:0 0 0 0 rgba(255,138,92,.5);}50%{box-shadow:0 0 0 5px rgba(255,138,92,0);}}
+.tie-t{font-size:16px;font-weight:900;color:#ff8a5c;}
+.tie-d{font-size:10px;color:#ffd9b8;line-height:1.5;margin-top:3px;}
+.tie-r{padding:6px 8px 6px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:4px;}
+.tpb{width:22px;height:22px;border-radius:50%;border:1px solid var(--text3);background:none;color:var(--text);font-size:11px;font-weight:700;cursor:pointer;flex-shrink:0;}
+.tpb:hover{border-color:var(--accent);}
+.tpb.on{color:#111;border-color:transparent;}
+.tpb.on.p1{background:#f5c518;}.tpb.on.p2{background:#c9ced8;}.tpb.on.p3{background:#cd7f32;}
+.tie-f{padding:8px 10px;font-size:10px;color:var(--text2);text-align:center;line-height:1.5;}
+.tie-f b{color:#ff8a5c;}
+.btn-del{background:rgba(232,74,74,.12);color:var(--red);border:1px solid rgba(232,74,74,.3);}
+/* new category modal */
+.nc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px;}
+@media(max-width:720px){.nc-grid{grid-template-columns:1fr;}}
+.nc-h{font-size:12px;font-weight:700;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:6px;}
+.nc-list{border:1px solid var(--border);border-radius:6px;height:300px;overflow-y:auto;padding:4px;background:var(--bg);}
+.nc-row{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:5px;cursor:pointer;font-size:12px;}
+.nc-row:hover{background:var(--surface2);}
+.nc-row.on{background:rgba(232,200,74,.08);}
+.nc-ck{width:16px;height:16px;border:1px solid var(--text3);border-radius:4px;display:flex;align-items:center;justify-content:center;font-size:11px;flex-shrink:0;color:transparent;}
+.nc-row.on .nc-ck{background:var(--accent);border-color:var(--accent);color:#000;}
+.nc-nm{flex:1;min-width:0;}
+.nc-sub{color:var(--text2);font-size:10px;}
+.nc-tag{font-size:9px;color:var(--accent);border:1px solid rgba(232,200,74,.35);border-radius:4px;padding:0 4px;white-space:nowrap;}
+.nc-num{color:var(--text3);font-size:10px;min-width:18px;}
+.nc-x{background:none;border:none;color:var(--text2);cursor:pointer;font-size:13px;padding:0 4px;}
+.nc-x:hover{color:var(--red);}
+.nc-empty{padding:20px 8px;text-align:center;color:var(--text3);font-size:11px;}
 ::-webkit-scrollbar{width:5px;height:5px;}
 ::-webkit-scrollbar-track{background:var(--bg);}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
@@ -131,11 +166,15 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
     <span id="zl" style="font-size:11px;color:var(--text2);min-width:34px;text-align:center">100%</span>
     <button class="btn bs bsm" onclick="z(1)">+</button>
     <button class="btn bs bsm" style="margin-left:5px" onclick="fit()">⊡</button>
+    <button class="btn bs bsm" onclick="openNewCat()" title="צור קטגוריה חדשה ממתחרים קיימים או חדשים">➕ קטגוריה חדשה</button>
+    <button class="btn bs bsm" onclick="openMerge()" title="אחד כמה קטגוריות לקטגוריה אחת">🔗 איחוד קטגוריות</button>
     <button class="btn bs bsm" onclick="openTreeEdit()" title="הוסף/הסר מתחרים ובנה מחדש">✏️ ערוך מתחרים</button>
+    <button class="btn btn-del bsm" onclick="deleteCurrentCat()" title="מחק את הקטגוריה הפתוחה">🗑 מחק קטגוריה</button>
     <button class="btn bp bsm" onclick="location.href='index.html'">← ניהול</button>
   </div>
 </div>
 <div class="tabs" id="tabs"></div>
+<div id="tie-bar" dir="rtl">⚖ תיקו בליגה בקטגוריה הזו — צריך לבחור מקומות ידנית בלוח התוצאות מימין. עד שתבחר, אין לה מדליות.</div>
 <div style="display:flex;flex:1;overflow:hidden;min-height:0;">
   <div class="ws" id="ws" style="flex:1;overflow:auto;position:relative;">
     <div id="ow"><svg id="sv"></svg><div id="br"></div></div>
@@ -269,6 +308,68 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
   </div>
 </div>
 
+<!-- NEW CATEGORY MODAL (pick competitors already in the competition and/or add new ones) -->
+<div class="ov h" id="newcatov">
+  <div class="md" dir="rtl" style="max-width:800px">
+    <div class="mh"><div class="mt">➕ קטגוריה חדשה</div><button class="btn bs bsm" onclick="ncClose()">✕</button></div>
+    <div class="mb">
+      <div style="display:grid;grid-template-columns:1fr 150px;gap:10px">
+        <div class="fg"><label>שם הקטגוריה *</label><input type="text" class="fc" id="nc-name" placeholder="למשל: בנים עד 40 ק״ג" oninput="ncRenderSel()"></div>
+        <div class="fg"><label>מזרן</label><select class="fc" id="nc-tatami"></select></div>
+      </div>
+      <div class="nc-grid">
+        <div>
+          <div class="nc-h">מתחרים מהתחרות <span style="flex:1"></span><button class="btn bs bsm" onclick="ncSelectShown()" title="הוסף את כל מי שמוצג ברשימה">✓ בחר את כל המוצגים</button></div>
+          <div style="display:flex;gap:6px;margin-bottom:6px">
+            <input type="text" class="fc" id="nc-search" placeholder="🔍 חיפוש שם או מועדון" oninput="ncRenderPool()">
+            <select class="fc" id="nc-filter" style="max-width:170px" onchange="ncRenderPool()"></select>
+          </div>
+          <div id="nc-pool" class="nc-list"></div>
+          <div style="font-size:10px;color:var(--text3);margin-top:5px">מי שתבחר מכאן נשאר גם בקטגוריה המקורית שלו.</div>
+        </div>
+        <div>
+          <div class="nc-h">בקטגוריה החדשה <span id="nc-count" style="color:var(--accent)"></span><span style="flex:1"></span><button class="btn bs bsm" onclick="ncShuffle()" title="ערבוב סדר המתחרים. מנסה שחברי אותו מועדון לא ייפגשו בסיבוב הראשון">🔀 הגרלה</button></div>
+          <div id="nc-struct" style="font-size:11px;color:var(--text2);margin-bottom:6px;min-height:15px"></div>
+          <div id="nc-sel" class="nc-list" style="height:190px"></div>
+          <div class="nc-h" style="margin-top:10px">מתחרה חדש</div>
+          <div style="display:flex;gap:6px">
+            <input type="text" class="fc" id="nc-new-name" placeholder="שם מלא" onkeydown="if(event.key==='Enter')ncAddNew()">
+            <input type="text" class="fc" id="nc-new-club" placeholder="מועדון" list="nc-clubs" style="max-width:150px" onkeydown="if(event.key==='Enter')ncAddNew()">
+            <button class="btn bs bsm" style="white-space:nowrap;flex-shrink:0" onclick="ncAddNew()">➕ הוסף</button>
+          </div>
+          <datalist id="nc-clubs"></datalist>
+        </div>
+      </div>
+    </div>
+    <div class="mf">
+      <span style="flex:1;font-size:10px;color:var(--text3)">הסדר ברשימה קובע את ההגרלה. אחרי היצירה אפשר עדיין להחליף מקומות בסיבוב הראשון בגרירה.</span>
+      <button class="btn bs bsm" onclick="ncClose()">ביטול</button>
+      <button class="btn bp bsm" id="nc-go" onclick="ncCreate()">✓ צור קטגוריה ובנה עץ</button>
+    </div>
+  </div>
+</div>
+
+<!-- MERGE CATEGORIES MODAL -->
+<div class="ov h" id="mergeov">
+  <div class="md" dir="rtl" style="max-width:660px">
+    <div class="mh"><div class="mt">🔗 איחוד קטגוריות</div><button class="btn bs bsm" onclick="mgClose()">✕</button></div>
+    <div class="mb">
+      <div class="nc-h">בחר את הקטגוריות לאיחוד (לפחות 2)</div>
+      <div id="mg-list" class="nc-list" style="height:230px"></div>
+      <div style="display:grid;grid-template-columns:1fr 150px;gap:10px;margin-top:12px">
+        <div class="fg"><label>שם הקטגוריה המאוחדת *</label><input type="text" class="fc" id="mg-name" oninput="_mgNameTouched=true;mgRender()"></div>
+        <div class="fg"><label>מזרן</label><select class="fc" id="mg-tatami"></select></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;margin-bottom:8px"><input type="checkbox" id="mg-draw" checked> 🔀 הגרלה חדשה — מפרידה בין חברי אותו מועדון בסיבוב הראשון</label>
+      <div id="mg-sum" style="font-size:12px;line-height:1.75"></div>
+    </div>
+    <div class="mf">
+      <button class="btn bs bsm" onclick="mgClose()">ביטול</button>
+      <button class="btn bp bsm" id="mg-go" onclick="mgApply()">🔗 אחד ובנה עץ</button>
+    </div>
+  </div>
+</div>
+
 <!-- EDIT NAME MODAL -->
 <div class="ov h" id="nameov">
   <div class="md">
@@ -318,6 +419,7 @@ function wStage(col, nWCols){
 // STATE
 // ─────────────────────────────────────────────────
 let CB=null, eMid=null, eW=null, sMid=null, aT=null, zoom=1, dSrc=null;
+let _curCatId=null;   // category whose tab is open (also when it has no tree yet)
 
 // ─────────────────────────────────────────────────
 // BUILD BRACKET
@@ -729,26 +831,31 @@ function render(br){
 
 // ── Manual league placements (used when wins are tied) ──
 function leagueKey(catId){ return 'judo_league_places_'+catId; }
-function getLeaguePlaces(catId){
-  if(!catId) return null;
-  try{ return JSON.parse(localStorage.getItem(leagueKey(catId))||'{}'); }catch(e){ return {}; }
+// Manual places are stored per category in the database (db.js ManualPlaces) so every computer
+// — podium, medal export, audience page — sees the same choice.
+function getLeaguePlaces(catId){ return ManualPlaces.get(catId,'league'); }
+async function saveManual(catId, kind, map){
+  try{
+    const r=await ManualPlaces.set(catId, kind, map);
+    if(!r.shared) toast('נשמר רק במחשב הזה — הרץ places-migration.sql כדי שכל המחשבים יראו');
+  }catch(e){ console.error('manual places:',e); toast('⚠ הבחירה לא נשמרה'); }
+  if(CB) renderResults(CB);
 }
 function setLeaguePlace(catId,compId,place){
   const cur=getLeaguePlaces(catId)||{};
-  // a place can only belong to one competitor
-  Object.keys(cur).forEach(k=>{ if(cur[k]===place) delete cur[k]; });
-  cur[compId]=place;
-  localStorage.setItem(leagueKey(catId),JSON.stringify(cur));
-  if(CB) renderResults(CB);
+  if(+cur[compId]===place) delete cur[compId];          // click again = undo
+  else {
+    Object.keys(cur).forEach(k=>{ if(+cur[k]===place) delete cur[k]; });   // a place belongs to one competitor
+    cur[compId]=place;
+  }
+  return saveManual(catId,'league',cur);
 }
-function clearLeaguePlaces(catId){
-  localStorage.removeItem(leagueKey(catId));
-  if(CB) renderResults(CB);
-}
+function clearLeaguePlaces(catId){ return saveManual(catId,'league',{}); }
 
 function renderResults(br){
   const el=document.getElementById('rlist');
   if(!el)return;
+  _shownTie=false; updateTieBar(false);
   if(!br){el.innerHTML='';return;}
   const ms=br.matches;
 
@@ -764,62 +871,45 @@ function renderResults(br){
     if(lC) places.push({place:2,comp:lC});
   }
 
-  // League: wins table; on a tie the admin decides the placements manually
+  // League: wins table. A tie in wins is never broken automatically — the manager picks the places
+  // (shared rule in db.js, so the podium, medal export and audience page all wait for the same choice)
   if(br.type==='league'){
-    const allDone=ms.every(m=>m.status==='done');
-    if(!allDone){
+    const lr=LeaguePlaces.rank(brDbMatches(br), br.comps, br.catDbId);
+    _shownTie=!!lr.needsChoice;
+    updateTieBar(lr.needsChoice);
+    markTab(br.catDbId, lr.needsChoice);
+    if(!lr.complete){
       el.innerHTML='<div style="padding:12px;color:var(--text2);font-size:11px;text-align:center">ממתין לסיום כל הקרבות</div>';
       return;
     }
-    const scores={};
-    br.comps.forEach(c=>scores[c.id]={comp:c,pts:0,wins:0,losses:0});
-    ms.forEach(m=>{
-      if(m.status!=='done')return;
-      if(m.wComp&&scores[m.wComp.id]){scores[m.wComp.id].pts+=2;scores[m.wComp.id].wins++;}
-      if(m.lComp&&scores[m.lComp.id]){scores[m.lComp.id].losses++;}
-    });
-    const rows=Object.values(scores);
-    const sorted=rows.slice().sort((a,b)=>b.wins-a.wins||b.pts-a.pts);
-
-    // tie = two or more competitors with the same number of wins
-    const winCounts={};
-    rows.forEach(s=>winCounts[s.wins]=(winCounts[s.wins]||0)+1);
-    const hasTie=Object.values(winCounts).some(n=>n>1);
-
-    const manual=getLeaguePlaces(br.catDbId);
-    const hasManual=manual&&Object.keys(manual).length>0;
-
-    if(hasTie&&!hasManual){
-      // Let the tournament manager choose 1 / 2 / 3 by hand
-      el.innerHTML=`
-        <div style="padding:10px 12px;background:rgba(232,200,74,.08);border-bottom:1px solid var(--border);font-size:10px;color:var(--accent);line-height:1.5">
-          ⚖ תיקו בניצחונות — בחר ידנית את המקומות
-        </div>
-        ${sorted.map(s=>`
-          <div style="padding:7px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:6px">
-            <div style="flex:1;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.comp.name}</div>
-            <div style="font-size:9px;color:var(--text2);white-space:nowrap">${s.wins}נ' ${s.losses}ה'</div>
-            ${[1,2,3].map(n=>`<button onclick="setLeaguePlace('${br.catDbId}','${s.comp.id}',${n})"
-                style="background:none;border:1px solid var(--border);color:var(--text2);border-radius:4px;font-size:10px;padding:2px 6px;cursor:pointer">${n}</button>`).join('')}
-          </div>`).join('')}`;
+    const n=lr.standings.length;
+    if(lr.needsChoice){
+      el.innerHTML=`<div class="tie-box" dir="rtl">
+          <div class="tie-t">⚖ תיקו!</div>
+          <div class="tie-d">שוויון בניצחונות. בחר מקום לכל מתחרה — עד שתבחר אין מדליות לקטגוריה הזו.</div>
+        </div>`+
+        lr.standings.map(s=>{
+          const id=String(s.comp.id), cur=lr.chosen[id];
+          return `<div class="tie-r">
+            <div style="flex:1;min-width:0;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${ncEsc(s.comp.name)}">${ncEsc(s.comp.name)}</div>
+            ${Array.from({length:n},(_,i)=>i+1).map(p=>`<button class="tpb${cur===p?' on p'+p:''}" onclick="setLeaguePlace('${br.catDbId}','${id}',${p})">${p}</button>`).join('')}
+          </div>`;
+        }).join('')+
+        `<div class="tie-f" dir="rtl">מספיק לבחור את כולם חוץ מהאחרון${ManualPlaces._noCol?'<br><b>נשמר רק במחשב הזה — הרץ places-migration.sql</b>':''}</div>`;
       return;
     }
-
-    const ranked = hasManual
-      ? rows.slice().sort((a,b)=>(manual[a.comp.id]||99)-(manual[b.comp.id]||99)||b.wins-a.wins)
-      : sorted;
-
-    el.innerHTML=ranked.map((s,i)=>{
-      const place=hasManual?(manual[s.comp.id]||i+1):i+1;
+    el.innerHTML=lr.places.map(p=>{
+      const s=lr.standings.find(r=>String(r.comp.id)===String(p.comp.id))||{wins:0,losses:0,pts:0};
       return `
         <div style="padding:7px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
-          <div style="width:18px;height:18px;border-radius:50%;${placeStyle(place)};font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${place}</div>
-          <div style="flex:1;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${s.comp.name}</div>
+          <div style="width:18px;height:18px;border-radius:50%;${placeStyle(p.place)};font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0">${p.place}</div>
+          <div style="flex:1;font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${ncEsc(p.comp.name)}</div>
           <div style="font-size:9px;color:var(--text2);white-space:nowrap">${s.wins}נ' ${s.losses}ה'</div>
           <div style="font-size:10px;color:var(--text2)">${s.pts}pt</div>
         </div>`;
     }).join('')
-    + (hasManual?`<div style="padding:8px 12px;text-align:center">
+    + (lr.manual?`<div style="padding:8px 12px;text-align:center">
+        <div style="font-size:10px;color:var(--accent);margin-bottom:5px">⚖ תיקו — המקומות נבחרו ידנית</div>
         <button onclick="clearLeaguePlaces('${br.catDbId}')" style="background:none;border:1px solid var(--border);color:var(--text2);border-radius:5px;font-size:10px;padding:3px 10px;cursor:pointer">↺ אפס בחירה ידנית</button>
       </div>`:'');
     return;
@@ -902,22 +992,14 @@ function editKoPlace(catId, compId, name, cur){
   if(!opts.includes(n)){ alert('בחר מקום חוקי: 1, 2, 3, 5 או 7'); return; }
   setKoPlace(catId, compId, n);
 }
-// ── Manual medal override for knockout (per category) ──
-function koPlaceKey(catId){ return 'judo_ko_places_'+catId; }
-function getKoPlaces(catId){
-  if(!catId) return {};
-  try{ return JSON.parse(localStorage.getItem(koPlaceKey(catId))||'{}'); }catch(e){ return {}; }
-}
+// ── Manual medal override for knockout (per category, shared through the database) ──
+function getKoPlaces(catId){ return ManualPlaces.get(catId,'ko'); }
 function setKoPlace(catId,compId,place){
   const cur=getKoPlaces(catId)||{};
   cur[compId]=place;
-  localStorage.setItem(koPlaceKey(catId),JSON.stringify(cur));
-  if(CB) renderResults(CB);
+  return saveManual(catId,'ko',cur);
 }
-function clearKoPlaces(catId){
-  localStorage.removeItem(koPlaceKey(catId));
-  if(CB) renderResults(CB);
-}
+function clearKoPlaces(catId){ return saveManual(catId,'ko',{}); }
 
 function placeStyle(p){
   if(p===1)return 'background:rgba(245,197,24,.2);color:#f5c518';
@@ -1323,8 +1405,9 @@ function fit(){
 let _teCatId=null, _teComps=[], _teRemoved=new Set(), _teAdded=[];
 
 function openTreeEdit(){
-  if(!CB||!CB.catDbId){ toast('פתח קטגוריה קודם'); return; }
-  _teCatId=CB.catDbId;
+  const openId=_curCatId||(CB&&CB.catDbId);
+  if(!openId){ toast('פתח קטגוריה קודם'); return; }
+  _teCatId=openId;
   const cat=(allCategories||[]).find(c=>String(c.id)===String(_teCatId));
   _teComps=(cat?.competitors||[]).map(cp=>({id:cp.id,name:cp.name,club:cp.club||''}));
   _teRemoved=new Set();
@@ -1423,6 +1506,458 @@ async function teApply(){
     console.error('tree edit apply:',e);
     toast('⚠ שגיאה בבנייה מחדש');
   }
+}
+
+// ════ NEW CATEGORY (from the tree page) ════
+// Competitors are rows per category, so "using an existing name" creates a copy of that
+// competitor (same name + club) inside the new category; the original category is untouched.
+let _ncPool=[];   // [{key,name,club,catIds:Set,catNames:[]}] — everyone already in the competition
+let _ncSel=[];    // [{key,name,club,isNew}] — in draw order
+let _ncBusy=false;
+const NC_MAX=32;
+
+function ncEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch])); }
+function ncNorm(s){ return String(s||'').trim().replace(/\s+/g,' '); }
+function ncKey(name,club){ return (ncNorm(name)+'|'+ncNorm(club)).toLowerCase(); }
+function ncIsOffline(cat){ return cat.method==='offline' || /^\s*🔌/.test(String(cat.name||'')); }
+
+async function openNewCat(){
+  const compId=localStorage.getItem('judo_active_comp');
+  if(!compId){ toast('אין תחרות פעילה — בחר תחרות בניהול'); return; }
+  // fresh roster, so names added in the meantime from other screens show up
+  try{ allCategories=await DB.getCategories(compId)||[]; }catch(e){ console.warn('new cat: load',e); }
+
+  const byKey={};
+  (allCategories||[]).filter(c=>!ncIsOffline(c)).forEach(cat=>{
+    (cat.competitors||[]).forEach(cp=>{
+      const name=ncNorm(cp.name); if(!name) return;
+      const k=ncKey(name,cp.club);
+      const p=byKey[k]||(byKey[k]={key:k,name,club:ncNorm(cp.club),catIds:new Set(),catNames:[]});
+      if(!p.catIds.has(String(cat.id))){ p.catIds.add(String(cat.id)); p.catNames.push(cat.name); }
+    });
+  });
+  _ncPool=Object.values(byKey).sort((a,b)=>a.name.localeCompare(b.name,'he'));
+  _ncSel=[];
+
+  const cats=(allCategories||[]).filter(c=>!ncIsOffline(c)&&(c.competitors||[]).length)
+    .slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));
+  document.getElementById('nc-filter').innerHTML='<option value="">כל הקטגוריות</option>'+
+    cats.map(c=>`<option value="${ncEsc(c.id)}">${ncEsc(c.name)} (${(c.competitors||[]).length})</option>`).join('');
+  const clubs=[...new Set(_ncPool.map(p=>p.club).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he'));
+  document.getElementById('nc-clubs').innerHTML=clubs.map(c=>`<option value="${ncEsc(c)}">`).join('');
+
+  // mats: competition's mat count (fallback: highest mat in use, or 3)
+  let tCount=0;
+  try{ const comps=await DB.getCompetitions(); const me=(comps||[]).find(c=>String(c.id)===String(compId)); tCount=+(me&&me.tatami_count)||0; }catch(e){}
+  if(!tCount) tCount=Math.max(3,...(allCategories||[]).map(c=>+c.tatami_id||0));
+  const curCat=(allCategories||[]).find(c=>String(c.id)===String(_curCatId));
+  const defTat=Math.min(tCount, +(curCat&&curCat.tatami_id)||1);
+  let opts=''; for(let i=1;i<=tCount;i++) opts+=`<option value="${i}"${i===defTat?' selected':''}>מזרן ${i}</option>`;
+  document.getElementById('nc-tatami').innerHTML=opts;
+
+  ['nc-name','nc-search','nc-new-name','nc-new-club'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('nc-filter').value='';
+  const go=document.getElementById('nc-go'); go.disabled=false; go.textContent='✓ צור קטגוריה ובנה עץ';
+  ncRenderPool(); ncRenderSel();
+  document.getElementById('newcatov').classList.remove('h');
+  setTimeout(()=>document.getElementById('nc-name').focus(),50);
+}
+function ncClose(){ if(_ncBusy) return; document.getElementById('newcatov').classList.add('h'); }
+
+function ncShownPool(){
+  const q=ncNorm(document.getElementById('nc-search').value).toLowerCase();
+  const f=document.getElementById('nc-filter').value;
+  return _ncPool.map((p,i)=>({p,i})).filter(({p})=>{
+    if(f && !p.catIds.has(String(f))) return false;
+    if(q && !(p.name.toLowerCase().includes(q) || p.club.toLowerCase().includes(q))) return false;
+    return true;
+  });
+}
+function ncRenderPool(){
+  const box=document.getElementById('nc-pool');
+  if(!_ncPool.length){ box.innerHTML='<div class="nc-empty">אין עדיין מתחרים בתחרות — הוסף מתחרים חדשים משמאל</div>'; return; }
+  const shown=ncShownPool();
+  if(!shown.length){ box.innerHTML='<div class="nc-empty">לא נמצאו מתחרים</div>'; return; }
+  const sel=new Set(_ncSel.map(s=>s.key));
+  box.innerHTML=shown.map(({p,i})=>`<div class="nc-row${sel.has(p.key)?' on':''}" onclick="ncToggle(${i})">
+      <span class="nc-ck">✓</span>
+      <span class="nc-nm">${ncEsc(p.name)}${p.club?` <span class="nc-sub">· ${ncEsc(p.club)}</span>`:''}
+        <div class="nc-sub" style="color:var(--text3)">${ncEsc(p.catNames.join(' · '))}</div></span>
+    </div>`).join('');
+}
+function ncStructLabel(n,name){
+  if(n<2) return 'צריך לפחות 2 מתחרים כדי לבנות עץ';
+  if(n>NC_MAX) return `⚠ יותר מ-${NC_MAX} מתחרים — לא נתמך בקטגוריה אחת`;
+  if(isSingleElim({name})) return 'מבנה: '+(n===2?'גמר בלבד':'נוקאאוט ישיר '+np2(n)+' (ללא ניחומים)');
+  if(n<=3) return `מבנה: ליגה (${n})`;
+  return 'מבנה: נוקאאוט '+np2(n);
+}
+function ncRenderSel(){
+  const box=document.getElementById('nc-sel');
+  const name=ncNorm(document.getElementById('nc-name').value);
+  document.getElementById('nc-count').textContent=_ncSel.length?`(${_ncSel.length})`:'';
+  document.getElementById('nc-struct').textContent=ncStructLabel(_ncSel.length,name);
+  if(!_ncSel.length){ box.innerHTML='<div class="nc-empty">בחר מתחרים מהרשימה או הוסף מתחרה חדש</div>'; return; }
+  box.innerHTML=_ncSel.map((s,i)=>`<div class="nc-row" style="cursor:default">
+      <span class="nc-num">${i+1}.</span>
+      <span class="nc-nm">${ncEsc(s.name)}${s.club?` <span class="nc-sub">· ${ncEsc(s.club)}</span>`:''}</span>
+      ${s.isNew?'<span class="nc-tag">חדש</span>':''}
+      <button class="nc-x" onclick="ncRemove(${i})" title="הסר">✕</button>
+    </div>`).join('');
+}
+function ncToggle(i){
+  const p=_ncPool[i]; if(!p) return;
+  const at=_ncSel.findIndex(s=>s.key===p.key);
+  if(at>=0) _ncSel.splice(at,1);
+  else _ncSel.push({key:p.key,name:p.name,club:p.club,isNew:false});
+  ncRenderPool(); ncRenderSel();
+}
+function ncSelectShown(){
+  const sel=new Set(_ncSel.map(s=>s.key)); let n=0;
+  ncShownPool().forEach(({p})=>{ if(!sel.has(p.key)){ _ncSel.push({key:p.key,name:p.name,club:p.club,isNew:false}); sel.add(p.key); n++; } });
+  if(!n) toast('כל המוצגים כבר נבחרו');
+  ncRenderPool(); ncRenderSel();
+}
+function ncRemove(i){ _ncSel.splice(i,1); ncRenderPool(); ncRenderSel(); }
+function ncAddNew(){
+  const nameEl=document.getElementById('nc-new-name'), clubEl=document.getElementById('nc-new-club');
+  const name=ncNorm(nameEl.value), club=ncNorm(clubEl.value);
+  if(!name){ toast('הקלד שם'); nameEl.focus(); return; }
+  const k=ncKey(name,club);
+  if(_ncSel.some(s=>s.key===k)){ toast('המתחרה כבר ברשימה'); return; }
+  const inPool=_ncPool.find(p=>p.key===k);
+  _ncSel.push({key:k,name:inPool?inPool.name:name,club:inPool?inPool.club:club,isNew:!inPool});
+  if(inPool) toast('המתחרה כבר רשום בתחרות — נוסף מהרשימה');
+  nameEl.value=''; clubEl.value=''; nameEl.focus();
+  ncRenderPool(); ncRenderSel();
+}
+// Random draw (drawSeparateClubs): as few same-club fights in round 1 as possible.
+function ncShuffle(){
+  if(_ncSel.length<2){ toast('צריך לפחות 2 מתחרים'); return; }
+  const r=drawSeparateClubs(_ncSel);
+  _ncSel=r.order;
+  ncRenderSel();
+  toast(r.clashes?`🔀 הוגרל · ${r.clashes} קרבות בסיבוב הראשון בין חברי אותו מועדון (אין אפשרות אחרת)`:'🔀 הוגרל');
+}
+
+function renderTabs(activeId){
+  const tabs=document.getElementById('tabs');
+  tabs.innerHTML=(allCategories||[]).map(cat=>
+    `<div class="tab${String(cat.id)===String(activeId)?' on':''}" data-cat-id="${cat.id}" onclick="ldCat('${cat.id}',this)">${ncEsc(cat.name)} (${cat.competitors?.length||0})</div>`
+  ).join('');
+  const on=tabs.querySelector('.tab.on');
+  if(on) try{ on.scrollIntoView({inline:'center',block:'nearest'}); }catch(e){}
+  return on;
+}
+
+async function ncCreate(){
+  if(_ncBusy) return;
+  const compId=localStorage.getItem('judo_active_comp');
+  if(!compId){ toast('אין תחרות פעילה'); return; }
+  const nameEl=document.getElementById('nc-name');
+  const name=ncNorm(nameEl.value);
+  if(!name){ toast('הקלד שם לקטגוריה'); nameEl.focus(); return; }
+  if((allCategories||[]).some(c=>ncNorm(c.name)===name)){ toast('כבר יש קטגוריה בשם הזה — בחר שם אחר'); nameEl.focus(); return; }
+  if(_ncSel.length<2){ toast('צריך לפחות 2 מתחרים כדי לבנות עץ'); return; }
+  if(_ncSel.length>NC_MAX){ toast(`אפשר עד ${NC_MAX} מתחרים בקטגוריה`); return; }
+  const tat=+document.getElementById('nc-tatami').value||1;
+  const roster=_ncSel.slice();
+
+  _ncBusy=true;
+  const go=document.getElementById('nc-go'); go.disabled=true; go.textContent='יוצר…';
+  let cat=null;
+  try{
+    const league=!isSingleElim({name}) && roster.length<=3;
+    cat=await DB.createCategory({competition_id:compId,name,method:league?'league':'knockout',status:'pending',tatami_id:tat});
+    if(!cat||!cat.id) throw new Error('category was not created');
+    await DB.upsertCompetitors(roster.map((c,i)=>({category_id:cat.id,name:c.name,club:c.club||'',seed:i+1})));
+  }catch(e){
+    console.error('new category:',e);
+    // undo a half-made category (its competitors go with it)
+    if(cat&&cat.id){ try{ await DB.deleteCategory(cat.id); }catch(_){ } }
+    _ncBusy=false; go.disabled=false; go.textContent='✓ צור קטגוריה ובנה עץ';
+    toast('⚠ שגיאה ביצירת הקטגוריה — לא נשמר דבר. בדוק חיבור ונסה שוב');
+    return;
+  }
+  _ncBusy=false;
+  ncClose();
+
+  try{
+    allCategories=await DB.getCategories(compId)||[];
+    const fresh=allCategories.find(c=>String(c.id)===String(cat.id));
+    if(fresh){
+      // keep the draw order chosen in the window
+      (fresh.competitors||[]).sort((a,b)=>(a.seed||0)-(b.seed||0));
+      const tab=renderTabs(fresh.id);
+      await ldCat(fresh.id, tab);   // first open builds the tree and saves its matches
+    }
+    toast(`✓ הקטגוריה "${name}" נוצרה עם ${roster.length} מתחרים במזרן ${tat}`);
+  }catch(e){
+    console.error('new category: open',e);
+    toast('הקטגוריה נוצרה — רענן את הדף כדי לראות אותה');
+  }
+}
+
+// ════ LEAGUE TIES: banner over the tree, ⚖ on the category tabs ════
+let _shownTie=false;   // does the open category currently show the "pick places" box
+function brDbMatches(br){
+  return (br.matches||[]).map(m=>({
+    status:m.status,
+    winner_id: m.status==='done' ? (m.wComp?.id ?? m.wId ?? null) : null,
+    blue_id:m.bC?.id ?? null, white_id:m.wC?.id ?? null, win_reason:m.wr||null,
+  }));
+}
+function updateTieBar(on){
+  const b=document.getElementById('tie-bar'); if(b) b.classList.toggle('show',!!on);
+}
+function markTab(catId,on){
+  const t=document.querySelector(`.tab[data-cat-id="${catId}"]`); if(t) t.classList.toggle('tie',!!on);
+}
+function catNeedsTieChoice(c){
+  const ms=c.matches||[];
+  const isLg=c.method==='league'||ms.some(m=>m.stage_type==='L');
+  return isLg && LeaguePlaces.rank(ms,c.competitors||[],c.id).needsChoice;
+}
+// fetch=true: re-read the database (results arrive from the referee screens, picks from the podium screen)
+async function refreshTieBadges(fetch){
+  const compId=localStorage.getItem('judo_active_comp'); if(!compId) return;
+  let cats=allCategories||[];
+  if(fetch){ try{ cats=await DB.getCategories(compId)||[]; }catch(e){ return; } }
+  const busyUi=[...document.querySelectorAll('.ov')].some(o=>!o.classList.contains('h'))
+    || document.getElementById('buildall-ov').style.display==='flex' || dSrc;
+  cats.forEach(c=>{
+    const tie=catNeedsTieChoice(c);
+    if(String(c.id)===String(_curCatId) && CB && String(CB.catDbId)===String(c.id)){
+      // the open tree: redraw it when its tie state changed elsewhere (last match finished / picked on the podium)
+      if(fetch && !busyUi && tie!==_shownTie){
+        const fresh=(allCategories||[]).find(x=>String(x.id)===String(c.id));
+        if(fresh){ fresh.matches=c.matches; fresh.manual_places=c.manual_places; }
+        reloadCat(c.id);
+      }
+      return;
+    }
+    markTab(c.id, tie);
+  });
+}
+setInterval(()=>refreshTieBadges(true),20000);
+// Choices made before places-migration.sql live only in this browser: share them once the column exists
+async function uploadLegacyPlaces(cats){
+  if(ManualPlaces._noCol) return;
+  for(const c of (cats||[])){
+    if(ManualPlaces._db[c.id]!==null) continue;          // already stored in the database (or unknown)
+    for(const kind of ['league','ko']){
+      const local=ManualPlaces._local(c.id,kind);
+      if(Object.keys(local).length){ try{ await ManualPlaces.set(c.id,kind,local); }catch(e){ console.warn('upload places:',e); } }
+    }
+  }
+}
+
+// ════ DRAW: random order, keeping fighters of the same club apart in round 1 when possible ════
+function drawSeparateClubs(list){
+  const n=list.length;
+  const rnd=a=>{ a=a.slice(); for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; };
+  const clash=arr=>{
+    if(n<=3 || n>32) return 0;
+    const seeds=SEEDS[np2(n)]; let c=0;
+    for(let i=0;i<seeds.length;i+=2){
+      const a=arr[seeds[i]-1], b=arr[seeds[i+1]-1];
+      if(a&&b&&a.club&&ncNorm(a.club)===ncNorm(b.club)) c++;
+    }
+    return c;
+  };
+  let best=rnd(list), bc=clash(best);
+  for(let t=0;t<400&&bc>0;t++){ const cand=rnd(list), cc=clash(cand); if(cc<bc){ best=cand; bc=cc; } }
+  return {order:best, clashes:bc};
+}
+
+// A 👑 tournament that is still waiting for its categories must follow a merge / delete
+async function fixChampSources(cats, removedIds, replacement){
+  const gone=new Set(removedIds.map(String));
+  for(const c of (cats||[])){
+    if(c.status!=='waiting' || !Array.isArray(c.champ_sources)) continue;
+    if(!c.champ_sources.some(id=>gone.has(String(id)))) continue;
+    const next=[];
+    c.champ_sources.forEach(id=>{
+      const v=gone.has(String(id)) ? replacement : id;
+      if(v && !next.some(x=>String(x)===String(v))) next.push(v);
+    });
+    try{ await DB.updateCategory(c.id,{champ_sources:next}); }catch(e){ console.warn('champ sources:',e); }
+  }
+}
+
+// ════ MERGE CATEGORIES ════
+// The first chosen category is kept (same id) and receives everyone; the others are deleted.
+// Everyone keeps their competitor record; a person who appears in two of the merged categories
+// (same name + club) stays once. The tree is built from scratch.
+let _mgCats=[], _mgSel=[], _mgBusy=false, _mgNameTouched=false;
+function mgMergeable(c){ return !ncIsOffline(c) && !isSingleElim(c) && !['waiting','building'].includes(c.status); }
+function mgStats(c){
+  const real=(c.matches||[]).filter(m=>m.win_reason!=='bye'&&m.blue_id&&m.white_id);
+  return { done:real.filter(m=>m.status==='done').length, live:real.filter(m=>m.status==='live').length };
+}
+async function openMerge(){
+  const compId=localStorage.getItem('judo_active_comp');
+  if(!compId){ toast('אין תחרות פעילה'); return; }
+  try{ allCategories=await DB.getCategories(compId)||[]; }catch(e){ toast('⚠ שגיאת חיבור'); return; }
+  _mgCats=allCategories.filter(mgMergeable).slice().sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));
+  if(_mgCats.length<2){ toast('צריך לפחות 2 קטגוריות כדי לאחד'); return; }
+  _mgSel=_mgCats.some(c=>String(c.id)===String(_curCatId)) ? [String(_curCatId)] : [];
+  _mgNameTouched=false; _mgBusy=false;
+  let tCount=0;
+  try{ const comps=await DB.getCompetitions(); const me=(comps||[]).find(c=>String(c.id)===String(compId)); tCount=+(me&&me.tatami_count)||0; }catch(e){}
+  if(!tCount) tCount=Math.max(3,...allCategories.map(c=>+c.tatami_id||0));
+  let opts=''; for(let i=1;i<=tCount;i++) opts+=`<option value="${i}">מזרן ${i}</option>`;
+  document.getElementById('mg-tatami').innerHTML=opts;
+  document.getElementById('mg-name').value='';
+  document.getElementById('mg-draw').checked=true;
+  const go=document.getElementById('mg-go'); go.disabled=false; go.textContent='🔗 אחד ובנה עץ';
+  mgSyncDefaults(); mgRender();
+  document.getElementById('mergeov').classList.remove('h');
+}
+function mgClose(){ if(_mgBusy) return; document.getElementById('mergeov').classList.add('h'); }
+function mgToggle(id){
+  id=String(id);
+  const i=_mgSel.indexOf(id);
+  if(i>=0) _mgSel.splice(i,1); else _mgSel.push(id);
+  mgSyncDefaults(); mgRender();
+}
+// name and mat follow the first chosen category until the user types a name
+function mgSyncDefaults(){
+  const first=_mgCats.find(c=>String(c.id)===_mgSel[0]);
+  if(!first) return;
+  if(!_mgNameTouched) document.getElementById('mg-name').value=first.name;
+  const sel=document.getElementById('mg-tatami');
+  if(!_mgNameTouched && [...sel.options].some(o=>+o.value===+first.tatami_id)) sel.value=String(first.tatami_id);
+}
+// who ends up in the merged category (in category order), and who is a duplicate
+function mgRoster(cats, ids){
+  const seen=new Set(), keep=[], dups=[];
+  ids.forEach(id=>{
+    const c=cats.find(x=>String(x.id)===String(id)); if(!c) return;
+    (c.competitors||[]).forEach(cp=>{
+      const k=ncKey(cp.name,cp.club);
+      if(seen.has(k)) dups.push({id:cp.id,name:cp.name,cat:c.name});
+      else { seen.add(k); keep.push({id:cp.id,name:ncNorm(cp.name),club:ncNorm(cp.club),catId:String(c.id)}); }
+    });
+  });
+  return {keep,dups};
+}
+function mgRender(){
+  const sel=new Set(_mgSel);
+  document.getElementById('mg-list').innerHTML=_mgCats.map(c=>{
+    const st=mgStats(c), on=sel.has(String(c.id));
+    const badges=(st.live?'<span class="nc-tag" style="color:var(--red);border-color:var(--red)">קרב מתנהל</span>':'')
+      +(st.done?`<span class="nc-tag" style="color:#ffb46b;border-color:#ffb46b">${st.done} קרבות הסתיימו</span>`:'');
+    return `<div class="nc-row${on?' on':''}" onclick="mgToggle('${c.id}')">
+      <span class="nc-ck">✓</span>
+      <span class="nc-nm">${ncEsc(c.name)} <span class="nc-sub">· ${(c.competitors||[]).length} מתחרים · מזרן ${c.tatami_id||1}</span></span>
+      ${badges}
+    </div>`;
+  }).join('');
+  const sum=document.getElementById('mg-sum'), go=document.getElementById('mg-go');
+  if(_mgSel.length<2){ sum.innerHTML='<span style="color:var(--text2)">בחר לפחות 2 קטגוריות</span>'; go.disabled=true; return; }
+  const {keep,dups}=mgRoster(_mgCats,_mgSel);
+  const name=ncNorm(document.getElementById('mg-name').value);
+  const chosen=_mgCats.filter(c=>sel.has(String(c.id)));
+  const done=chosen.filter(c=>mgStats(c).done), live=chosen.filter(c=>mgStats(c).live);
+  const lines=[`<b>${keep.length} מתחרים</b> · ${ncStructLabel(keep.length,name)}`];
+  if(dups.length) lines.push(`<span style="color:var(--text2)">${dups.length} מתחרים מופיעים ביותר מקטגוריה אחת (אותו שם ומועדון) — יופיעו פעם אחת</span>`);
+  if(done.length) lines.push(`<span style="color:#ffb46b">⚠ יש קרבות שהסתיימו ב: ${done.map(c=>ncEsc(c.name)+' ('+mgStats(c).done+')').join(', ')} — התוצאות יימחקו והעץ ייבנה מאפס</span>`);
+  if(live.length) lines.push(`<span style="color:var(--red);font-weight:700">⚠ קרב מתנהל עכשיו ב: ${live.map(c=>ncEsc(c.name)).join(', ')}</span>`);
+  lines.push(`<span style="color:var(--text2)">הקטגוריות שנבחרו יוחלפו בקטגוריה אחת${name?` בשם "${ncEsc(name)}"`:''}.</span>`);
+  sum.innerHTML=lines.join('<br>');
+  go.disabled=keep.length<2||keep.length>32;
+}
+async function mgApply(){
+  if(_mgBusy) return;
+  const compId=localStorage.getItem('judo_active_comp');
+  const ids=_mgSel.slice();
+  if(ids.length<2){ toast('בחר לפחות 2 קטגוריות'); return; }
+  const nameEl=document.getElementById('mg-name');
+  const name=ncNorm(nameEl.value);
+  if(!name){ toast('הקלד שם לקטגוריה המאוחדת'); nameEl.focus(); return; }
+  if((allCategories||[]).some(c=>!ids.includes(String(c.id)) && ncNorm(c.name)===name)){ toast('כבר יש קטגוריה אחרת בשם הזה'); nameEl.focus(); return; }
+  const tat=+document.getElementById('mg-tatami').value||1;
+  const pre=mgRoster(_mgCats,ids);
+  if(pre.keep.length<2||pre.keep.length>32){ toast('אפשר לאחד ל-2 עד 32 מתחרים'); return; }
+  const chosen=ids.map(id=>_mgCats.find(c=>String(c.id)===id)).filter(Boolean);
+  const done=chosen.reduce((a,c)=>a+mgStats(c).done,0);
+  if(!confirm(`לאחד ${ids.length} קטגוריות לקטגוריה "${name}"?\n\n${chosen.map(c=>'• '+c.name).join('\n')}\n\n${pre.keep.length} מתחרים · העץ ייבנה מאפס.${done?`\n⚠ ${done} קרבות שכבר הסתיימו יימחקו.`:''}\n\nאי אפשר לבטל.`)) return;
+
+  _mgBusy=true;
+  const go=document.getElementById('mg-go'); go.disabled=true; go.textContent='מאחד…';
+  const target=ids[0], others=ids.slice(1);
+  let roster;
+  try{
+    // work from fresh data, in case a referee screen changed something meanwhile
+    const fresh=await DB.getCategories(compId)||[];
+    const plan=mgRoster(fresh,ids);
+    roster=document.getElementById('mg-draw').checked ? drawSeparateClubs(plan.keep).order : plan.keep;
+    for(const id of ids) await DB.deleteMatches(id);              // old trees go first (they point at the competitors)
+    for(const d of plan.dups) await DB.deleteCompetitor(d.id);
+    for(const id of others) await DB.moveCompetitors(id,target);
+    const league=!isSingleElim({name}) && roster.length<=3;
+    await DB.updateCategory(target,{name,tatami_id:tat,method:league?'league':'knockout',status:'pending'});
+    for(const id of others) await DB.deleteCategory(id);
+    await ManualPlaces.reset(target);
+    for(const id of others) await ManualPlaces.reset(id,false);
+    await fixChampSources(fresh, others, target);
+  }catch(e){
+    console.error('merge:',e);
+    _mgBusy=false; go.disabled=false; go.textContent='🔗 אחד ובנה עץ';
+    toast('⚠ האיחוד לא הושלם — רענן את הדף ובדוק את הקטגוריות');
+    return;
+  }
+  _mgBusy=false;
+  mgClose();
+  [target,...others].forEach(id=>delete bracketCache[id]);
+  try{
+    allCategories=await DB.getCategories(compId)||[];
+    const cat=allCategories.find(c=>String(c.id)===String(target));
+    if(cat){
+      const pos={}; roster.forEach((r,i)=>pos[String(r.id)]=i);
+      (cat.competitors||[]).sort((a,b)=>(pos[String(a.id)]??999)-(pos[String(b.id)]??999));
+      const tab=renderTabs(target); refreshTieBadges(false);
+      await ldCat(target, tab);       // builds the new tree and saves its matches
+    }
+    toast(`✓ ${ids.length} קטגוריות אוחדו ל"${name}" — ${roster.length} מתחרים`);
+  }catch(e){ console.error('merge: open',e); toast('האיחוד בוצע — רענן את הדף'); }
+}
+
+// ════ DELETE CATEGORY ════
+async function deleteCurrentCat(){
+  const compId=localStorage.getItem('judo_active_comp');
+  const id=_curCatId;
+  if(!compId||!id){ toast('פתח קטגוריה קודם'); return; }
+  let cats;
+  try{ cats=await DB.getCategories(compId)||[]; }catch(e){ toast('⚠ שגיאת חיבור'); return; }
+  const cat=cats.find(c=>String(c.id)===String(id));
+  if(!cat){ toast('הקטגוריה כבר לא קיימת'); return; }
+  const real=(cat.matches||[]).filter(m=>m.win_reason!=='bye'&&m.blue_id&&m.white_id);
+  const done=real.filter(m=>m.status==='done').length, live=real.filter(m=>m.status==='live').length;
+  const n=(cat.competitors||[]).length;
+  if(!confirm(`למחוק את הקטגוריה "${cat.name}"?\n\nיימחקו ${n} מתחרים ו-${real.length} קרבות${done?` (${done} מהם כבר הסתיימו)`:''}.${live?'\n⚠ יש קרב שמתנהל עכשיו בקטגוריה הזו!':''}\n\nאי אפשר לבטל.`)) return;
+  try{
+    await DB.deleteMatches(id);        // matches point at the competitors, so they go first
+    await DB.deleteCategory(id);       // its competitors are deleted with it
+  }catch(e){ console.error('delete category:',e); toast('⚠ המחיקה נכשלה'); return; }
+  await ManualPlaces.reset(id,false);
+  await fixChampSources(cats,[id],null);
+  delete bracketCache[id];
+  try{ allCategories=await DB.getCategories(compId)||[]; }catch(e){ allCategories=allCategories.filter(c=>String(c.id)!==String(id)); }
+  toast(`🗑 הקטגוריה "${cat.name}" נמחקה`);
+  if(!allCategories.length){
+    _curCatId=null; CB=null;
+    document.getElementById('sv').innerHTML=''; document.getElementById('rlist').innerHTML='';
+    document.getElementById('br').innerHTML='<div style="padding:60px;color:var(--text3);text-align:center" dir="rtl">אין קטגוריות — צור קטגוריה עם ➕ קטגוריה חדשה</div>';
+    document.getElementById('tabs').innerHTML='';
+    document.getElementById('tbn').textContent='—'; document.getElementById('tbi').textContent='';
+    updateTieBar(false);
+    return;
+  }
+  const next=allCategories[0];
+  const tab=renderTabs(next.id); refreshTieBadges(false);
+  await ldCat(next.id, tab);
 }
 
 // ════ EDIT COMPETITOR NAME (permanent, updates everywhere) ════
@@ -1681,11 +2216,13 @@ async function init(){
       return;
     }
     allCategories = cats;
-    tabs.innerHTML=cats.map((cat,i)=>
-      `<div class="tab${i===0?' on':''}" onclick="ldCat('${cat.id}',this)">${cat.name} (${cat.competitors?.length||0})</div>`
-    ).join('');
-    // Load first category
-    ldCat(cats[0].id, tabs.querySelector('.tab'));
+    // ?cat=<id> (e.g. from the podium screen) opens that category, otherwise the first one
+    const want=new URLSearchParams(location.search).get('cat');
+    const first=(want&&cats.find(c=>String(c.id)===String(want)))||cats[0];
+    const tab=renderTabs(first.id);
+    await uploadLegacyPlaces(cats);
+    refreshTieBadges(false);
+    ldCat(first.id, tab);
   }catch(e){
     console.error('bracket init error:',e);
     tabs.innerHTML='<div style="padding:0 14px;font-size:11px;color:var(--red)">שגיאת חיבור — טוען דמו</div>';
@@ -1712,6 +2249,16 @@ async function ldCat(catId, el){
   // Find category data
   const cat=allCategories.find(c=>c.id===catId);
   if(!cat){return;}
+  _curCatId=catId;
+  // a category that can't have a tree yet: clear the previous tree so nothing is edited by mistake
+  const showNoTree=(msg,n)=>{
+    CB=null;
+    document.getElementById('sv').innerHTML='';
+    document.getElementById('rlist').innerHTML='';
+    document.getElementById('br').innerHTML='<div style="padding:60px;color:var(--text3);text-align:center" dir="rtl">'+msg+'</div>';
+    document.getElementById('tbn').textContent=cat.name||'—';
+    document.getElementById('tbi').textContent=n+' מתחרים';
+  };
 
   // Build competitors list from DB data
   const comps=(cat.competitors||[]).map(cp=>({
@@ -1721,12 +2268,13 @@ async function ldCat(catId, el){
 
   if(!comps.length){
     toast('אין מתחרים בקטגוריה זו');
-    document.getElementById('br').innerHTML='<div style="padding:60px;color:var(--txt3);text-align:center">אין מתחרים בקטגוריה זו</div>';
+    showNoTree('אין מתחרים בקטגוריה זו — הוסף מתחרים עם ✏️ ערוך מתחרים',0);
     return;
   }
 
   // Build bracket
   const br=buildFor(cat, comps, cat.matches);
+  if(!br){ showNoTree('צריך לפחות 2 מתחרים כדי לבנות עץ — הוסף מתחרים עם ✏️ ערוך מתחרים',comps.length); return; }
   syncCatMethod(cat, br);
   br.catName=cat.name;
   br.catTatami=cat.tatami_id||null;
