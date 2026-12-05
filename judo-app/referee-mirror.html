@@ -45,10 +45,10 @@ body.fullscreen #app{height:100vh;width:100vw;}
 /* Fullscreen: bigger name row */
 body.fullscreen .info-strip{padding:16px 20px;}
 body.fullscreen .player-name{font-size:clamp(48px,7.5vw,110px);}
-body.fullscreen .player-meta{font-size:clamp(16px,2.5vw,32px);margin-top:4px;color:#888;}
+body.fullscreen .player-meta{font-size:clamp(32px,5vw,64px);margin-top:4px;color:#888;}
 .blue .player-name{color:#ffffff;}
 .white .player-name{color:#111118;}
-.player-meta{font-size:10px;color:#888898;margin-top:1px;}
+.player-meta{font-size:clamp(20px,2.4vw,40px);color:#888898;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2;}
 
 /* IWY scoring area — fills remaining space */
 .score-area{
@@ -98,7 +98,7 @@ body.fullscreen .player-meta{font-size:clamp(16px,2.5vw,32px);margin-top:4px;col
 
 /* main clock — click to start/pause */
 #main-clock{
-  font-family:'Bebas Neue',sans-serif;font-size:clamp(80px,12vh,160px);
+  font-family:'Bebas Neue',sans-serif;font-size:clamp(120px,18vh,240px);
   letter-spacing:4px;color:#ff3030;line-height:1;
   cursor:pointer;user-select:none;transition:color .3s,opacity .1s;
 }
@@ -125,7 +125,7 @@ body.fullscreen .player-meta{font-size:clamp(16px,2.5vw,32px);margin-top:4px;col
 /* osaekomi clock — click to start/stop */
 #osae-block{display:flex;flex-direction:column;align-items:center;cursor:pointer;}
 #osae-clock{
-  font-family:'Bebas Neue',sans-serif;font-size:clamp(50px,8vh,100px);
+  font-family:'Bebas Neue',sans-serif;font-size:clamp(75px,12vh,150px);
   letter-spacing:2px;line-height:1;color:#3a3f50;
   user-select:none;transition:opacity .1s,color .2s;
 }
@@ -1334,9 +1334,9 @@ function showToast(msg){
     let fs=base, guard=0;
     while(el.scrollWidth>el.clientWidth+1 && fs>base*0.45 && guard++<40){ fs*=0.93; el.style.fontSize=fs+'px'; }
   }
-  function fitAll(){ ['blue-name','white-name'].forEach(id=>fit(document.getElementById(id))); }
+  function fitAll(){ ['blue-name','white-name','blue-meta','white-meta'].forEach(id=>fit(document.getElementById(id))); }
   const mo=new MutationObserver(()=>requestAnimationFrame(fitAll));
-  ['blue-name','white-name'].forEach(id=>{ const el=document.getElementById(id); if(el) mo.observe(el,{childList:true,characterData:true,subtree:true}); });
+  ['blue-name','white-name','blue-meta','white-meta'].forEach(id=>{ const el=document.getElementById(id); if(el) mo.observe(el,{childList:true,characterData:true,subtree:true}); });
   window.addEventListener('resize',()=>requestAnimationFrame(fitAll));
   document.addEventListener('fullscreenchange',()=>setTimeout(fitAll,150));
   document.addEventListener('webkitfullscreenchange',()=>setTimeout(fitAll,150));
