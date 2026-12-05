@@ -45,6 +45,7 @@ body.fullscreen #app{height:100vh;width:100vw;}
   display:flex;flex-direction:column;justify-content:center;
   padding:8px 14px;
   border-bottom:1px solid rgba(255,255,255,.07);
+  direction:rtl;text-align:right;
 }
 .player-name{font-size:clamp(44px,9vh,88px);font-weight:700;line-height:1.15;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 /* Fullscreen: bigger name row */
@@ -1823,7 +1824,8 @@ function showToast(msg){
     el.style.fontSize='';
     const base=parseFloat(getComputedStyle(el).fontSize)||40;
     let fs=base, guard=0;
-    while(el.scrollWidth>el.clientWidth+1 && fs>base*0.45 && guard++<40){ fs*=0.93; el.style.fontSize=fs+'px'; }
+    const over=()=>{ const rg=document.createRange(); rg.selectNodeContents(el); return Math.max(el.scrollWidth, rg.getBoundingClientRect().width) > el.clientWidth; };
+    while(over() && fs>base*0.45 && guard++<40){ fs*=0.93; el.style.fontSize=fs+'px'; }
   }
   function fitAll(){ ['blue-name','white-name'].forEach(id=>fit(document.getElementById(id))); }
   const mo=new MutationObserver(()=>requestAnimationFrame(fitAll));
