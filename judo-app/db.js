@@ -55,7 +55,9 @@ const DB = {
 
   // ── CATEGORIES ──
   async getCategories(competitionId) {
-    return supa('GET', `categories?competition_id=eq.${competitionId}&select=*,competitors(*),matches(*)`);
+    const rows = await supa('GET', `categories?competition_id=eq.${competitionId}&select=*,competitors(*),matches(*)`);
+    try { ManualPlaces.remember(rows); } catch (e) {}
+    return rows;
   },
   async createCategory(data) {
     const rows = await supa('POST', 'categories', data);
@@ -88,6 +90,10 @@ const DB = {
   },
   async deleteCompetitor(id) {
     return supa('DELETE', `competitors?id=eq.${id}`);
+  },
+  // Move every competitor of one category into another (used when merging categories)
+  async moveCompetitors(fromCategoryId, toCategoryId) {
+    return supa('PATCH', `competitors?category_id=eq.${fromCategoryId}`, { category_id: toCategoryId });
   },
 
   // ── MATCHES ──
@@ -255,6 +261,113 @@ const DB = {
 
 // ── Active competition helpers ──
 // Pages set/get the active competition ID via localStorage
+
+// ══════════════════════════════════════════
+// Manual placements — tie-breaks in a league and medal corrections in a knockout.
+// Stored on the category (categories.manual_places = {league:{compId:place}, ko:{compId:place}})
+// so every computer sees the same choice. Until places-migration.sql is run they are kept
+// in this browser only, like before.
+// ══════════════════════════════════════════
+const ManualPlaces = {
+  _db: {},          // catId → manual_places from the last categories load (only when the column exists)
+  _noCol: false,    // true when the database has no manual_places column yet
+  _key(catId, kind) { return 'judo_' + kind + '_places_' + catId; },
+  remember(cats) {
+    if (!Array.isArray(cats) || !cats.length) return;
+    if (!('manual_places' in cats[0])) { this._noCol = true; return; }
+    this._noCol = false;
+    cats.forEach(c => { this._db[c.id] = c.manual_places || null; });
+  },
+  _local(catId, kind) {
+    try { return JSON.parse(localStorage.getItem(this._key(catId, kind)) || '{}') || {}; } catch (e) { return {}; }
+  },
+  get(catId, kind) {
+    if (!catId) return {};
+    const v = this._db[catId];
+    if (v && typeof v === 'object') return { ...(v[kind] || {}) };
+    return this._local(catId, kind);          // older choices made before the migration
+  },
+  // → {shared:true} saved for everyone, {shared:false} saved on this computer only (no column yet)
+  async set(catId, kind, map) {
+    const clean = {};
+    Object.keys(map || {}).forEach(k => { const p = Math.round(+map[k]); if (p > 0) clean[k] = p; });
+    const cur = (this._db[catId] && typeof this._db[catId] === 'object') ? this._db[catId] : {};
+    const next = { ...cur, [kind]: clean };
+    try {
+      await supa('PATCH', `categories?id=eq.${catId}`, { manual_places: next });
+      this._db[catId] = next; this._noCol = false;
+      try { localStorage.removeItem(this._key(catId, kind)); } catch (e) {}
+      return { shared: true };
+    } catch (e) {
+      if (!/manual_places/.test(String(e && e.message))) throw e;
+      this._noCol = true;
+      if (Object.keys(clean).length) localStorage.setItem(this._key(catId, kind), JSON.stringify(clean));
+      else localStorage.removeItem(this._key(catId, kind));
+      return { shared: false };
+    }
+  },
+  // forget every manual choice of a category (after it was merged, rebuilt from scratch or deleted)
+  async reset(catId, alsoDb = true) {
+    ['league', 'ko'].forEach(k => { try { localStorage.removeItem(this._key(catId, k)); } catch (e) {} });
+    delete this._db[catId];
+    if (alsoDb && !this._noCol) { try { await supa('PATCH', `categories?id=eq.${catId}`, { manual_places: null }); } catch (e) {} }
+  },
+};
+window.ManualPlaces = ManualPlaces;
+
+// League ranking shared by every screen (tree, podium, medal export, audience, champion of champions).
+// A tie in wins is never broken automatically: until the manager picks the places by hand the
+// category has no placements and needsChoice is true. Picking all but one competitor is enough —
+// the last one gets the place that is left.
+const LeaguePlaces = {
+  standings(matches, comps) {
+    const s = {};
+    (comps || []).forEach(c => { s[c.id] = { comp: c, wins: 0, losses: 0, pts: 0 }; });
+    (matches || []).forEach(m => {
+      if (m.status !== 'done' || !m.winner_id) return;
+      if (s[m.winner_id]) { s[m.winner_id].wins++; s[m.winner_id].pts += 2; }
+      const lid = m.winner_id === m.blue_id ? m.white_id : (m.winner_id === m.white_id ? m.blue_id : null);
+      if (lid && s[lid]) s[lid].losses++;
+    });
+    return Object.values(s).sort((a, b) => b.wins - a.wins || b.pts - a.pts);
+  },
+  // → {complete, tie, needsChoice, manual, standings, chosen:{compId:place}, places:[{place, comp}]}
+  rank(matches, comps, catId, manualMap) {
+    const out = { complete: false, tie: false, needsChoice: false, manual: false, standings: [], chosen: {}, places: [] };
+    matches = matches || []; comps = comps || [];
+    out.standings = this.standings(matches, comps);
+    if (!matches.length || !matches.every(m => m.status === 'done')) return out;
+    out.complete = true;
+    const n = out.standings.length;
+    if (!n) return out;
+    const counts = {};
+    out.standings.forEach(r => { counts[r.wins] = (counts[r.wins] || 0) + 1; });
+    out.tie = Object.values(counts).some(k => k > 1);
+    if (!out.tie) {
+      out.standings.forEach((r, i) => out.places.push({ place: i + 1, comp: r.comp }));
+      return out;
+    }
+    const raw = manualMap || ManualPlaces.get(catId, 'league');
+    const ids = new Set(out.standings.map(r => String(r.comp.id)));
+    const used = new Set(), chosen = {};
+    Object.keys(raw || {}).forEach(id => {
+      const p = Math.round(+raw[id]);
+      if (ids.has(String(id)) && p >= 1 && p <= n && !used.has(p)) { chosen[String(id)] = p; used.add(p); }
+    });
+    out.chosen = { ...chosen };
+    const left = out.standings.filter(r => chosen[String(r.comp.id)] == null);
+    if (left.length > 1) { out.needsChoice = true; return out; }
+    if (left.length === 1) {
+      for (let p = 1; p <= n; p++) if (!used.has(p)) { chosen[String(left[0].comp.id)] = p; break; }
+    }
+    out.manual = true; out.chosen = chosen;
+    out.standings.slice().sort((a, b) => chosen[String(a.comp.id)] - chosen[String(b.comp.id)])
+      .forEach(r => out.places.push({ place: chosen[String(r.comp.id)], comp: r.comp }));
+    return out;
+  },
+};
+window.LeaguePlaces = LeaguePlaces;
+
 const DB_COMP_KEY = 'judo_active_comp';
 
 function getActiveCompId() {
@@ -516,19 +629,17 @@ const ChampAuto = {
     let champ = null;
     const isLeague = cat.method === 'league' || ms.some(m => m.stage_type === 'L');
     if (isLeague) {
-      if (!ms.every(m => m.status === 'done' || m.status === 'bye')) return { done: false };
-      const s = {}; comps.forEach(c => s[c.id] = { c, pts: 0, wins: 0 });
-      ms.forEach(m => { if (m.status === 'done' && s[m.winner_id]) { s[m.winner_id].pts += 2; s[m.winner_id].wins++; } });
-      let order = Object.values(s).sort((a, b) => b.pts - a.pts || b.wins - a.wins);
-      let manual = {}; try { manual = JSON.parse(localStorage.getItem('judo_league_places_' + cat.id) || '{}'); } catch (e) {}
-      if (Object.keys(manual).length) order.sort((a, b) => (manual[a.c.id] || 99) - (manual[b.c.id] || 99) || b.pts - a.pts);
-      champ = order[0] && order[0].c;
+      const lr = LeaguePlaces.rank(ms, comps, cat.id);
+      if (!lr.complete) return { done: false };
+      if (lr.needsChoice) return { done: false, tie: true };     // a tie waits for the manager's choice
+      const first = lr.places.find(p => p.place === 1);
+      champ = first ? first.comp : null;
     } else {
       const fin = ms.find(m => m.stage === 'גמר' && m.status === 'done' && m.winner_id);
       if (fin) champ = comps.find(c => c.id === fin.winner_id) || null;
     }
     try {   // a 1st place set by hand on the bracket page wins (same as the medal tables)
-      const ko = JSON.parse(localStorage.getItem('judo_ko_places_' + cat.id) || '{}');
+      const ko = ManualPlaces.get(cat.id, 'ko');
       const first = Object.keys(ko).find(id => +ko[id] === 1);
       if (first) champ = comps.find(c => String(c.id) === String(first)) || champ;
     } catch (e) {}
