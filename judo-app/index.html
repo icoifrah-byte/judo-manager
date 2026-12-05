@@ -880,6 +880,7 @@ function champChip(s){
   const esc=x=>String(x==null?'':x).replace(/[&<>"]/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[ch]));
   const body=s.missing?'<span style="color:var(--red)">נמחקה</span>'
     : s.done ? (s.champ?`<span style="color:var(--accent)">🥇 ${esc(s.champ.name)}</span>`:'<span style="color:var(--text2)">אין אלוף</span>')
+    : s.tie ? '<span style="color:var(--red);font-weight:700">⚖ תיקו — בחר מקומות בעץ</span>'
     : '<span style="color:var(--text2)">⏳ עדיין מתחרה</span>';
   return `<div style="background:var(--bg);border:1px solid ${s.done?'var(--border)':'rgba(232,200,74,.35)'};border-radius:6px;padding:4px 10px;font-size:12px">${s.done&&!s.missing?'✓ ':''}<span style="color:var(--text2)">${esc(s.name)}</span> — ${body}</div>`;
 }
@@ -1530,11 +1531,13 @@ async function exportMedals(){
     // Load fresh data from DB
     const cats = await DB.getCategories(c.dbId);
     const rows = [];
+    const tied = [];   // leagues with an undecided tie — left out of the file
 
     for(const cat of (cats||[])){
       const comps = cat.competitors||[];
       const matches = cat.matches||[];
       const isLeague = cat.method==='league' || matches.some(m=>m.stage_type==='L');
+      if(isLeague && LeaguePlaces.rank(matches, comps, cat.id).needsChoice) tied.push(cat.name);
 
       // Calculate places using same logic as bracket.html
       const places = calcPlaces(matches, comps, isLeague, cat.id);
@@ -1553,7 +1556,8 @@ async function exportMedals(){
       }
     }
 
-    if(!rows.length){ showAlert('error','אין תוצאות לייצוא'); return; }
+    const tieMsg = tied.length ? `⚖ תיקו בליגה שלא הוכרע ב: ${tied.join(', ')} — לא נכללו בקובץ. בחר מקומות בעץ התחרות וייצא שוב.` : '';
+    if(!rows.length){ showAlert('error', tieMsg || 'אין תוצאות לייצוא'); return; }
 
     // Sort by place
     rows.sort((a,b)=>a['מקום']-b['מקום']||a['קטגוריה'].localeCompare(b['קטגוריה']));
@@ -1568,7 +1572,8 @@ async function exportMedals(){
     XLSX.utils.book_append_sheet(wb, ws, 'מדליות');
     const fname = (c.name||'תחרות').replace(/[^\w֐-׿]/g,'_')+'_מדליות.xlsx';
     XLSX.writeFile(wb, fname);
-    showAlert('success','✓ הקובץ הורד: '+fname);
+    if(tieMsg) showAlert('error','הקובץ הורד ('+fname+') · '+tieMsg);
+    else showAlert('success','✓ הקובץ הורד: '+fname);
   }catch(e){
     console.error('exportMedals:',e);
     showAlert('error','שגיאה בייצוא: '+e.message);
@@ -1578,26 +1583,8 @@ async function exportMedals(){
 function calcPlaces(matches, comps, isLeague, catId){
   const places = [];
   if(isLeague){
-    const allDone = matches.every(m=>m.status==='done');
-    if(!allDone) return places;
-    const scores={};
-    comps.forEach(c=>scores[c.id]={comp:c,pts:0,wins:0});
-    matches.forEach(m=>{
-      if(m.status!=='done') return;
-      const wComp=comps.find(c=>c.id===m.winner_id);
-      const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
-      if(wComp){scores[wComp.id].pts+=2;scores[wComp.id].wins++;}
-    });
-    const sorted=Object.values(scores).sort((a,b)=>b.pts-a.pts||b.wins-a.wins);
-    // manual placements set by the tournament manager (tie-break in bracket.html)
-    let manual={};
-    try{ manual=JSON.parse(localStorage.getItem('judo_league_places_'+catId)||'{}'); }catch(e){}
-    if(Object.keys(manual).length){
-      sorted.sort((a,b)=>(manual[a.comp.id]||99)-(manual[b.comp.id]||99)||b.pts-a.pts);
-      sorted.forEach((s,i)=>places.push({place:manual[s.comp.id]||i+1,comp:s.comp}));
-    } else {
-      sorted.forEach((s,i)=>places.push({place:i+1,comp:s.comp}));
-    }
+    // shared rule (db.js): a tie in wins gives no places until the manager picks them in the tree
+    LeaguePlaces.rank(matches, comps, catId).places.forEach(p=>places.push(p));
   } else {
     // Final
     const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done');
@@ -1643,7 +1630,7 @@ function calcPlaces(matches, comps, isLeague, catId){
 
   // Apply manual KO medal overrides (set by clicking a place in the bracket)
   try{
-    const koManual=JSON.parse(localStorage.getItem('judo_ko_places_'+catId)||'{}');
+    const koManual=ManualPlaces.get(catId,'ko');
     if(Object.keys(koManual).length){
       places.forEach(p=>{ if(p.comp&&koManual[p.comp.id]!=null) p.place=koManual[p.comp.id]; });
     }
