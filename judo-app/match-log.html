@@ -57,6 +57,8 @@
   .loading{text-align:center;padding:40px;color:var(--text2);}
 
   /* Print */
+  tr.wd-row td{background:rgba(248,113,113,.09);}
+  tr.wd-row .win-reason{color:#f87171;font-weight:700;}
   @media print {
     body{background:#fff;color:#000;}
     .toolbar,.back-btn,.print-btn{display:none!important;}
@@ -125,6 +127,19 @@ async function loadData(){
     for(const cat of (cats||[])){
       const matches = (cat.matches||[]).filter(m=>m.status==='done'&&m.win_reason!=='bye');
       const comps = cat.competitors||[];
+      // injuries / withdrawals reported from the referee screens (open, or already returned to the queue)
+      (cat.matches||[]).forEach(m=>{
+        const s=m.susp;
+        if(!s||(s.type!=='withdraw'&&s.type!=='withdraw_returned')) return;
+        const blue=comps.find(c=>c.id===m.blue_id), white=comps.find(c=>c.id===m.white_id);
+        rows.push({
+          matchId:m.id+'-wd', wd:true, time:s.at||m.updated_at||'', tatami:s.tatami||m.tatami_id||cat.tatami_id||'?',
+          category:cat.name, whiteName:white?.name||'?', blueName:blue?.name||'?',
+          winnerId:null, blueId:m.blue_id, whiteId:m.white_id, sc:s.score||{}, stage:m.stage||'',
+          winReason:`🚑 ${s.name||''} ${s.reason==='injury'?'נפצע':'פרש'}${s.type==='withdraw_returned'?' · הוחזר לתור':' · ממתין להחלטת המנהל'}${s.note?' · '+s.note:''}`,
+          startedAt:'', endedAt:'',
+        });
+      });
       
       for(const m of matches){
         const blue = comps.find(c=>c.id===m.blue_id);
@@ -235,7 +250,7 @@ function applyFilters(){
     const bSc=fmtScore(r.sc,'blue');
     const wSc=fmtScore(r.sc,'white');
     
-    return `<tr>
+    return `<tr${r.wd?' class="wd-row"':''}>
       <td class="time">${fmtTime(r.time)}</td>
       <td class="tatami">מזרן ${r.tatami}</td>
       <td class="category">${r.category}</td>
