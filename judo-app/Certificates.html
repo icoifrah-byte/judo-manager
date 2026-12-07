@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>הדפסת תעודות — Judo Manager</title>
+<!-- read-only page: results come from the database, nothing is written there (no write secret) -->
+<script src="db.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&family=Frank+Ruhl+Libre:wght@400;700;900&family=David+Libre:wght@400;700&family=Rubik:wght@400;700&family=Assistant:wght@400;700&family=Secular+One&family=Suez+One&family=Bellefair&display=swap" rel="stylesheet">
+<style id="page-size">@page{size:297mm 210mm;margin:0;}</style>
+<style>
+:root{--bg:#0f1117;--surface:#1a1d27;--surface2:#22263a;--border:#2e3348;--text:#e8eaf6;--text2:#8a90b0;--text3:#555a7a;--accent:#e8c84a;--grn:#4ade80;--red:#f87171;--gold:#f5c518;--silver:#c9ced8;--bronze:#cd7f32;}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);color:var(--text);font-family:'Heebo',sans-serif;font-size:13px;}
+button,input,select{font-family:inherit;}
+.hdr{display:flex;align-items:center;gap:12px;padding:10px 18px;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:0;z-index:20;}
+.logo{font-family:'Bebas Neue',sans-serif;color:var(--accent);font-size:22px;letter-spacing:3px;font-weight:900;}
+.ttl{font-size:17px;font-weight:800;}
+.sub{color:var(--text2);font-size:12px;}
+.btn{border:1px solid var(--border);background:var(--surface2);color:var(--text);border-radius:7px;padding:6px 12px;font-size:12px;font-weight:600;cursor:pointer;white-space:nowrap;}
+.btn:hover{border-color:var(--accent);}
+.btn.pri{background:var(--accent);color:#111;border-color:var(--accent);font-weight:800;}
+.btn.big{font-size:14px;padding:8px 18px;}
+.btn:disabled{opacity:.45;cursor:default;}
+.main{display:grid;grid-template-columns:minmax(330px,420px) 1fr;gap:14px;padding:14px;align-items:start;}
+@media(max-width:1000px){.main{grid-template-columns:1fr;}}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px;}
+.card h3{font-size:14px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:8px;}
+.card h3 .grow{flex:1;}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;}
+.fc{background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:6px;padding:5px 8px;font-size:12px;}
+.fc:focus{outline:none;border-color:var(--accent);}
+.chk{display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;padding:3px 8px;border:1px solid var(--border);border-radius:14px;background:var(--bg);}
+.chk input{accent-color:var(--accent);}
+.note{font-size:11px;color:#f3c98b;background:rgba(243,201,139,.08);border:1px solid rgba(243,201,139,.25);border-radius:7px;padding:6px 8px;margin-bottom:8px;line-height:1.5;}
+.list{max-height:calc(100vh - 330px);min-height:240px;overflow-y:auto;border:1px solid var(--border);border-radius:8px;background:var(--bg);}
+.li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-bottom:1px solid rgba(255,255,255,.04);cursor:pointer;}
+.li:hover{background:var(--surface2);}
+.li.cur{background:rgba(232,200,74,.09);box-shadow:inset 3px 0 0 var(--accent);}
+.li input{accent-color:var(--accent);}
+.li .nm{flex:1;min-width:0;}
+.li .nm b{font-size:13px;}
+.li .meta{font-size:10px;color:var(--text2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pl{width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:900;font-size:11px;flex-shrink:0;background:var(--surface2);color:var(--text2);}
+.pl.p1{background:var(--gold);color:#111;}.pl.p2{background:var(--silver);color:#111;}.pl.p3{background:var(--bronze);color:#111;}
+.done{font-size:10px;color:var(--grn);white-space:nowrap;}
+.empty{padding:30px 10px;text-align:center;color:var(--text3);}
+/* preview */
+.pv-outer{background:#2a2d36;border-radius:10px;padding:14px;display:flex;justify-content:center;overflow:hidden;}
+.pv-box{position:relative;direction:ltr;box-shadow:0 4px 24px rgba(0,0,0,.5);}
+.pv-box .cpage{position:absolute;top:0;left:0;transform-origin:0 0;}
+.cpage{position:relative;overflow:hidden;background:#fff;color:#000;}
+.cpage .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:fill;pointer-events:none;}
+.cf{position:absolute;white-space:nowrap;line-height:1.2;direction:rtl;transform:translateY(-50%);}
+.pv-box .cf{outline:1px dashed rgba(30,90,200,.55);cursor:move;user-select:none;}
+.pv-box .cf:hover,.pv-box .cf.sel{outline:2px solid #1e6ae0;background:rgba(30,106,224,.07);}
+.pv-box .cf .tag{position:absolute;top:-15px;right:0;font:700 9px Heebo,sans-serif;color:#fff;background:#1e6ae0;padding:1px 5px;border-radius:3px;display:none;direction:rtl;}
+.pv-box .cf:hover .tag,.pv-box .cf.sel .tag{display:block;}
+.grid-line{position:absolute;background:rgba(0,120,255,.18);}
+.grid-lbl{position:absolute;font:8pt Arial,sans-serif;color:rgba(0,90,200,.7);}
+.cross{position:absolute;width:6mm;height:6mm;margin:-3mm 0 0 -3mm;}
+.cross:before,.cross:after{content:'';position:absolute;background:#d00;}
+.cross:before{left:50%;top:0;bottom:0;width:.3mm;margin-left:-.15mm;}
+.cross:after{top:50%;left:0;right:0;height:.3mm;margin-top:-.15mm;}
+.tbox{position:absolute;border:.3mm dashed #d00;transform:translateY(-50%);}
+/* field table */
+.ft{width:100%;border-collapse:collapse;font-size:11px;}
+.ft th{color:var(--text2);font-weight:600;text-align:right;padding:4px 3px;border-bottom:1px solid var(--border);white-space:nowrap;}
+.ft td{padding:3px;border-bottom:1px solid rgba(255,255,255,.04);}
+.ft tr.sel td{background:rgba(30,106,224,.12);}
+.ft input[type=number]{width:58px;}
+.ft select{max-width:120px;}
+.ft .b{min-width:28px;font-weight:900;}
+.ft .b.on{background:var(--accent);color:#111;border-color:var(--accent);}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px 14px;margin-top:6px;}
+.grid2 label{display:block;font-size:11px;color:var(--text2);margin-bottom:3px;}
+.grid2 .fc{width:100%;}
+.tip{font-size:11px;color:var(--text2);line-height:1.6;margin-top:6px;}
+.tip b{color:var(--text);}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111318;border:1px solid var(--border);border-radius:8px;padding:9px 18px;color:var(--grn);font-weight:600;z-index:999;}
+#after-print{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111318;border:1px solid var(--accent);border-radius:10px;padding:10px 16px;z-index:998;gap:10px;align-items:center;}
+#after-print.show{display:flex;}
+/* printing: only the certificates */
+#print-root{display:none;}
+@media print{
+  html,body{background:#fff!important;margin:0!important;padding:0!important;}
+  .app,#after-print,.toast{display:none!important;}
+  #print-root{display:block!important;}
+  #print-root .cpage{break-after:page;page-break-after:always;}
+  #print-root .cpage:last-child{break-after:auto;page-break-after:auto;}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="hdr">
+    <div class="logo">JUDO</div>
+    <div class="ttl">🎖 הדפסת תעודות</div>
+    <div class="sub" id="comp-name"></div>
+    <div style="flex:1"></div>
+    <button class="btn" onclick="reload()">⟳ רענן תוצאות</button>
+    <button class="btn" onclick="location.href='podium.html'">🏆 פודיום</button>
+    <button class="btn" onclick="location.href='index.html'">← ניהול</button>
+  </div>
+
+  <div class="main">
+    <!-- who gets a certificate -->
+    <div class="card">
+      <h3>זוכים <span class="sub" id="cnt"></span><span class="grow"></span>
+        <button class="btn" onclick="selectAll(true)">בחר הכל</button><button class="btn" onclick="selectAll(false)">נקה</button></h3>
+      <div id="notes"></div>
+      <div class="row">
+        <input class="fc" id="q" placeholder="🔍 שם / מועדון / קטגוריה" oninput="renderList()" style="flex:1;min-width:140px">
+        <select class="fc" id="f-cat" onchange="renderList()"></select>
+      </div>
+      <div class="row">
+        <select class="fc" id="f-club" onchange="renderList()"></select>
+        <select class="fc" id="f-sort" onchange="renderList()" title="סדר ההדפסה">
+          <option value="cat">סדר: לפי קטגוריה</option>
+          <option value="club">סדר: לפי מועדון</option>
+          <option value="place">סדר: לפי מקום</option>
+        </select>
+      </div>
+      <div class="row" id="f-places"></div>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="f-part" onchange="renderList()"> גם משתתפים בלי מקום</label>
+        <label class="chk"><input type="checkbox" id="f-hide" onchange="renderList()"> הסתר מי שכבר הודפס</label>
+      </div>
+      <div class="list" id="list"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn pri big" id="print-btn" onclick="printSelected()">🖨 הדפס</button>
+        <button class="btn" onclick="printTest()" title="דף עם רשת מילימטרים ומיקום כל שדה — לבדיקת התאמה לדף המעוצב">🧪 דף ניסיון</button>
+        <button class="btn" onclick="clearPrinted()" title="מחק את סימוני 'הודפס'">נקה סימוני הדפסה</button>
+      </div>
+      <div class="tip">בחלון ההדפסה: <b>שוליים — ללא</b>, <b>קנה מידה — 100% / גודל בפועל</b>, ובטל <b>כותרות עליונות ותחתונות</b>. גודל הנייר במדפסת צריך להיות כמו כאן.</div>
+    </div>
+
+    <!-- layout on the pre-printed sheet -->
+    <div>
+      <div class="card" style="margin-bottom:14px">
+        <h3>תצוגה מקדימה <span class="sub" id="pv-who"></span><span class="grow"></span>
+          <span class="sub">גרור שדה כדי להזיז · חיצים = 1 מ״מ (Shift = 5)</span></h3>
+        <div class="pv-outer" id="pv-outer"><div class="pv-box" id="pv-box"></div></div>
+      </div>
+      <div class="card">
+        <h3>מיקום השדות על הדף <span class="grow"></span>
+          <button class="btn" onclick="exportLayout()" title="שמירת ההגדרות לקובץ — להעברה למחשב אחר">⬇ ייצוא</button>
+          <button class="btn" onclick="document.getElementById('imp').click()">⬆ ייבוא</button>
+          <input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importLayout(this)">
+          <button class="btn" onclick="resetLayout()">אפס</button></h3>
+        <table class="ft"><thead><tr>
+          <th></th><th>שדה</th><th title="מרחק מהקצה השמאלי של הדף (מ״מ) — נקודת העיגון לפי היישור">X מ״מ</th><th title="מרחק מהקצה העליון עד אמצע השורה (מ״מ)">Y מ״מ</th>
+          <th>גודל pt</th><th></th><th>יישור</th><th title="רוחב מקסימלי — טקסט ארוך יותר מתכווץ">רוחב מ״מ</th><th>גופן</th><th>צבע</th>
+        </tr></thead><tbody id="ft"></tbody></table>
+        <div class="grid2">
+          <div><label>גודל נייר</label>
+            <select class="fc" id="paper" onchange="setPaper(this.value)">
+              <option value="A4L">A4 לרוחב (297×210)</option><option value="A4P">A4 לאורך (210×297)</option>
+              <option value="A5L">A5 לרוחב (210×148)</option><option value="A5P">A5 לאורך (148×210)</option>
+              <option value="C">מותאם אישית</option>
+            </select></div>
+          <div id="custom-size" style="display:none"><label>רוחב × גובה (מ״מ)</label>
+            <div class="row" style="margin:0"><input type="number" class="fc" id="pw" style="width:70px" onchange="setCustom()"> × <input type="number" class="fc" id="ph" style="width:70px" onchange="setCustom()"></div></div>
+          <div><label>שם התחרות על התעודה</label><input class="fc" id="comp-text" oninput="L.compText=this.value;save();draw()" placeholder="(מהמערכת)"></div>
+          <div><label>תאריך</label><input class="fc" id="date-val" type="date" onchange="L.date=this.value;save();draw()"></div>
+          <div><label>צורת התאריך</label>
+            <select class="fc" id="date-fmt" onchange="L.dateFmt=this.value;save();draw()">
+              <option value="dmy">05/12/2026</option><option value="dot">5.12.2026</option><option value="long">5 בדצמבר 2026</option>
+            </select></div>
+          <div><label>צורת המקום</label>
+            <select class="fc" id="place-fmt" onchange="L.placeFmt=this.value;save();draw()">
+              <option value="word">מקום ראשון</option><option value="num">מקום 1</option><option value="bare">1</option><option value="medal">מדליית זהב / כסף / ארד</option>
+            </select></div>
+          <div><label>טקסט למשתתפים בלי מקום</label><input class="fc" id="part-text" oninput="L.partText=this.value;save();draw()"></div>
+          <div><label>תזוזת מדפסת (מ״מ): X חיובי = ימינה · Y חיובי = למטה</label>
+            <div class="row" style="margin:0"><input type="number" step="0.5" class="fc" id="off-x" style="width:70px" onchange="L.offX=+this.value||0;save();draw()" title="X — חיובי = ימינה">
+              <input type="number" step="0.5" class="fc" id="off-y" style="width:70px" onchange="L.offY=+this.value||0;save();draw()" title="Y — חיובי = למטה"></div></div>
+          <div><label>תמונת הדף המעוצב (לתצוגה בלבד)</label>
+            <div class="row" style="margin:0"><button class="btn" onclick="document.getElementById('bg-file').click()">📷 בחר תמונה</button>
+              <button class="btn" onclick="clearBg()">הסר</button>
+              <input type="file" id="bg-file" accept="image/*" style="display:none" onchange="setBg(this)"></div></div>
+          <div><label>שקיפות הרקע בתצוגה</label><input type="range" min="0.1" max="1" step="0.05" id="bg-op" oninput="L.bgOpacity=+this.value;save();draw()" style="width:100%"></div>
+          <div><label>&nbsp;</label><label class="chk"><input type="checkbox" id="print-bg" onchange="L.printBg=this.checked;save()"> הדפס גם את הרקע (לנייר ריק)</label></div>
+        </div>
+        <div class="tip">סרוק או צלם את הדף המעוצב ובחר אותו כתמונה — כך רואים בדיוק איפה כל שדה נופל. התמונה לא מודפסת (אלא אם סימנת), כי הדף כבר מודפס. אחרי <b>דף ניסיון</b>, אם הכול זז באותו כיוון — תקן ב״תזוזת מדפסת״ ולא בכל שדה.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="after-print"><span id="ap-txt"></span><button class="btn pri" onclick="markPrinted(true)">✓ כן, סמן כמודפס</button><button class="btn" onclick="markPrinted(false)">לא</button></div>
+<div id="print-root"></div>
+
+<script>
+// ═════════ constants ═════════
+const MM=96/25.4;                       // CSS px per millimetre
+const PT=25.4/72;                       // millimetres per point
+const PAPERS={A4L:[297,210],A4P:[210,297],A5L:[210,148],A5P:[148,210]};
+const FIELDS=[
+  {k:'comp', label:'שם התחרות'},
+  {k:'name', label:'שם'},
+  {k:'place',label:'מקום'},
+  {k:'date', label:'תאריך'},
+  {k:'cat',  label:'קטגוריה'},
+  {k:'club', label:'מועדון'},
+];
+const FONTS=['Heebo','Frank Ruhl Libre','David Libre','Rubik','Assistant','Secular One','Suez One','Bellefair','Arial'];
+const ORD={1:'ראשון',2:'שני',3:'שלישי',4:'רביעי',5:'חמישי',6:'שישי',7:'שביעי'};
+const MEDAL={1:'מדליית זהב',2:'מדליית כסף',3:'מדליית ארד'};
+const HEB_M=['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'];
+const LKEY='judo_cert_layout_v1';
+
+function defLayout(){
+  return { paper:'A4L', w:297, h:210, offX:0, offY:0, compText:'', date:'', dateFmt:'dmy', placeFmt:'word',
+    partText:'תעודת השתתפות', bgOpacity:0.55, printBg:false,
+    f:{
+      comp: {on:true, x:148.5,y:42, size:26,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
+      name: {on:true, x:148.5,y:95, size:40,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
+      place:{on:true, x:148.5,y:125,size:28,bold:true, align:'center',w:200,font:'Heebo',color:'#000000'},
+      date: {on:true, x:60,   y:180,size:16,bold:false,align:'center',w:80, font:'Heebo',color:'#000000'},
+      cat:  {on:false,x:148.5,y:145,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
+      club: {on:false,x:148.5,y:110,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
+    }};
+}
+let L=loadLayout();
+function loadLayout(){
+  const d=defLayout();
+  try{
+    const s=JSON.parse(localStorage.getItem(LKEY)||'null');
+    if(s&&typeof s==='object'){ const f={...d.f}; Object.keys(f).forEach(k=>{ f[k]={...d.f[k],...((s.f||{})[k]||{})}; }); return {...d,...s,f}; }
+  }catch(e){}
+  return d;
+}
+function save(){ try{ localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){} }
+
+// ═════════ data ═════════
+let COMP=null, R=[], NOTES={open:[],tied:[]}, CUR=null, SEL=null;
+const off=new Set();             // recipients unticked by hand
+let printedSet=new Set(), _lastPrinted=[];
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2800); }
+function pKey(){ return 'judo_cert_printed_'+(localStorage.getItem('judo_active_comp')||''); }
+function loadPrinted(){ try{ printedSet=new Set(JSON.parse(localStorage.getItem(pKey())||'[]')); }catch(e){ printedSet=new Set(); } }
+function savePrinted(){ try{ localStorage.setItem(pKey(),JSON.stringify([...printedSet])); }catch(e){} }
+
+// same placement rules as the podium / medal export (league ties wait for the manager)
+function calcPlaces(matches, comps, isLeague, catId){
+  const places=[];
+  if(isLeague){
+    LeaguePlaces.rank(matches, comps, catId).places.forEach(p=>places.push(p));
+  } else {
+    const fin=matches.find(m=>m.stage==='גמר'&&m.status==='done');
+    if(fin){
+      const wComp=comps.find(c=>c.id===fin.winner_id);
+      const lComp=comps.find(c=>c.id!==fin.winner_id&&(c.id===fin.blue_id||c.id===fin.white_id));
+      if(wComp) places.push({place:1,comp:wComp});
+      if(lComp) places.push({place:2,comp:lComp});
+    }
+    matches.filter(m=>m.win_reason!=='bye'&&m.status==='done')
+      .filter(m=>{
+        const rMs=matches.filter(x=>x.stage_type==='R'&&x.status==='done').sort((a,b)=>b.match_num-a.match_num);
+        return rMs[0]&&m.id===rMs[0].id||rMs[1]&&m.id===rMs[1].id;
+      }).forEach(m=>{
+        const wComp=comps.find(c=>c.id===m.winner_id);
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(wComp&&!places.find(p=>p.comp?.id===wComp.id)) places.push({place:3,comp:wComp});
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:5,comp:lComp});
+      });
+    if(!matches.some(m=>m.stage_type==='R'||m.stage_type==='L')){
+      matches.filter(m=>m.stage==='חצי גמר'&&m.status==='done'&&m.win_reason!=='bye'&&m.winner_id).forEach(m=>{
+        const lComp=comps.find(c=>c.id!==m.winner_id&&(c.id===m.blue_id||c.id===m.white_id));
+        if(lComp&&!places.find(p=>p.comp?.id===lComp.id)) places.push({place:3,comp:lComp});
+      });
+    }
+  }
+  if(comps.length<=6 && places.length){
+    const seen=new Set(places.map(p=>p.comp?.id));
+    places.forEach(p=>{ if(p.place>2) p.place=3; });
+    comps.forEach(cp=>{
+      if(seen.has(cp.id)) return;
+      const fought=matches.some(m=>m.win_reason!=='bye'&&(m.blue_id===cp.id||m.white_id===cp.id));
+      if(fought) places.push({place:3,comp:cp});
+    });
+  }
+  try{
+    const koManual=ManualPlaces.get(catId,'ko');
+    if(Object.keys(koManual).length) places.forEach(p=>{ if(p.comp&&koManual[p.comp.id]!=null) p.place=koManual[p.comp.id]; });
+  }catch(e){}
+  return places;
+}
+
+async function reload(){
+  const compId=localStorage.getItem('judo_active_comp');
+  if(!compId){ document.getElementById('list').innerHTML='<div class="empty">אין תחרות פעילה — בחר תחרות בניהול</div>'; return; }
+  try{
+    const comps=await DB.getCompetitions();
+    COMP=(comps||[]).find(c=>String(c.id)===String(compId))||null;
+    document.getElementById('comp-name').textContent=COMP?COMP.name:'';
+    const cats=await DB.getCategories(compId)||[];
+    R=[]; NOTES={open:[],tied:[]};
+    cats.forEach(cat=>{
+      const ms=cat.matches||[], cs=cat.competitors||[];
+      if(cat.method==='offline'||/^\s*🔌/.test(cat.name||'')) return;
+      const real=ms.filter(m=>m.win_reason!=='bye'&&m.blue_id&&m.white_id);
+      if(!real.length) return;
+      if(ms.some(m=>['pending','live','suspended'].includes(m.status)&&m.blue_id&&m.white_id&&m.win_reason!=='bye')){ NOTES.open.push(cat.name); return; }
+      const isLeague=cat.method==='league'||ms.some(m=>m.stage_type==='L');
+      if(isLeague&&LeaguePlaces.rank(ms,cs,cat.id).needsChoice){ NOTES.tied.push(cat.name); return; }
+      const placed=new Set();
+      calcPlaces(ms,cs,isLeague,cat.id).forEach(p=>{
+        if(!p.comp) return; placed.add(p.comp.id);
+        R.push({key:cat.id+'|'+p.comp.id,catId:cat.id,cat:cat.name,name:p.comp.name||'',club:p.comp.club||'',place:+p.place||null});
+      });
+      cs.forEach(cp=>{
+        if(placed.has(cp.id)) return;
+        if(!ms.some(m=>m.status==='done'&&m.win_reason!=='bye'&&(m.blue_id===cp.id||m.white_id===cp.id))) return;
+        R.push({key:cat.id+'|'+cp.id,catId:cat.id,cat:cat.name,name:cp.name||'',club:cp.club||'',place:null});
+      });
+    });
+    loadPrinted();
+    fillFilters(); renderList();
+    if(!CUR||!R.find(r=>r.key===CUR.key)) CUR=visible()[0]||R[0]||null;
+    draw();
+  }catch(e){
+    console.error('certificates:',e);
+    document.getElementById('list').innerHTML='<div class="empty">⚠ שגיאה בטעינת התוצאות — בדוק חיבור ונסה ⟳</div>';
+  }
+}
+
+function fillFilters(){
+  const cats=[...new Set(R.map(r=>r.cat))].sort((a,b)=>a.localeCompare(b,'he'));
+  const clubs=[...new Set(R.map(r=>r.club).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'he'));
+  const keep=(id,html)=>{ const el=document.getElementById(id), v=el.value; el.innerHTML=html; if([...el.options].some(o=>o.value===v)) el.value=v; };
+  keep('f-cat','<option value="">כל הקטגוריות</option>'+cats.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+  keep('f-club','<option value="">כל המועדונים</option>'+clubs.map(c=>`<option value="${esc(c)}">${esc(c)}</option>`).join(''));
+  const pls=[...new Set(R.filter(r=>r.place).map(r=>r.place))].sort((a,b)=>a-b);
+  const box=document.getElementById('f-places');
+  const was={}; box.querySelectorAll('input').forEach(i=>was[i.value]=i.checked);
+  box.innerHTML=pls.map(p=>`<label class="chk"><input type="checkbox" value="${p}" ${was[p]===false?'':'checked'} onchange="renderList()"> מקום ${p}</label>`).join('');
+  const n=document.getElementById('notes'); let h='';
+  if(NOTES.tied.length) h+=`<div class="note">⚖ תיקו בליגה שלא הוכרע — לא מופיעות עד שתבחר מקומות בעץ: ${NOTES.tied.map(esc).join(', ')}</div>`;
+  if(NOTES.open.length) h+=`<div class="note">⏳ ${NOTES.open.length} קטגוריות עדיין מתחרות — יופיעו כשיסתיימו (לחץ ⟳ רענן): ${NOTES.open.slice(0,6).map(esc).join(', ')}${NOTES.open.length>6?'…':''}</div>`;
+  n.innerHTML=h;
+}
+
+function visible(){
+  const q=(document.getElementById('q').value||'').trim().toLowerCase();
+  const fc=document.getElementById('f-cat').value, fl=document.getElementById('f-club').value;
+  const places=new Set([...document.querySelectorAll('#f-places input:checked')].map(i=>+i.value));
+  const part=document.getElementById('f-part').checked, hide=document.getElementById('f-hide').checked;
+  const sort=document.getElementById('f-sort').value;
+  const out=R.filter(r=>{
+    if(r.place==null ? !part : !places.has(r.place)) return false;
+    if(fc&&r.cat!==fc) return false;
+    if(fl&&r.club!==fl) return false;
+    if(hide&&printedSet.has(r.key)) return false;
+    if(q&&!(r.name.toLowerCase().includes(q)||r.club.toLowerCase().includes(q)||r.cat.toLowerCase().includes(q))) return false;
+    return true;
+  });
+  const pv=p=>p==null?99:p, he=(a,b)=>String(a).localeCompare(String(b),'he');
+  out.sort(sort==='club' ? (a,b)=>he(a.club,b.club)||he(a.cat,b.cat)||pv(a.place)-pv(b.place)||he(a.name,b.name)
+        : sort==='place' ? (a,b)=>pv(a.place)-pv(b.place)||he(a.cat,b.cat)||he(a.name,b.name)
+        : (a,b)=>he(a.cat,b.cat)||pv(a.place)-pv(b.place)||he(a.name,b.name));
+  return out;
+}
+function chosen(){ return visible().filter(r=>!off.has(r.key)); }
+function renderList(){
+  const v=visible(), list=document.getElementById('list');
+  const n=v.filter(r=>!off.has(r.key)).length;
+  document.getElementById('cnt').textContent=`· ${n} מתוך ${v.length} נבחרו`;
+  const pb=document.getElementById('print-btn'); pb.textContent=`🖨 הדפס ${n} תעודות`; pb.disabled=!n;
+  if(!R.length){ list.innerHTML='<div class="empty">אין עדיין קטגוריות שהסתיימו</div>'; return; }
+  if(!v.length){ list.innerHTML='<div class="empty">אין זוכים לפי הסינון</div>'; return; }
+  list.innerHTML=v.map(r=>`<div class="li${CUR&&CUR.key===r.key?' cur':''}" onclick="showOne('${r.key}')">
+      <input type="checkbox" ${off.has(r.key)?'':'checked'} onclick="event.stopPropagation();tick('${r.key}',this.checked)">
+      <span class="pl${r.place&&r.place<=3?' p'+r.place:''}">${r.place||'—'}</span>
+      <span class="nm"><b>${esc(r.name)}</b><div class="meta">${esc(r.cat)}${r.club?' · '+esc(r.club):''}</div></span>
+      ${printedSet.has(r.key)?'<span class="done">✓ הודפס</span>':''}
+    </div>`).join('');
+}
+function tick(k,on){ if(on) off.delete(k); else off.add(k); renderList(); }
+function selectAll(on){ visible().forEach(r=>{ if(on) off.delete(r.key); else off.add(r.key); }); renderList(); }
+function showOne(k){ CUR=R.find(r=>r.key===k)||CUR; renderList(); draw(); }
+
+// ═════════ texts ═════════
+function placeText(p){
+  if(p==null) return L.partText||'';
+  if(L.placeFmt==='num') return 'מקום '+p;
+  if(L.placeFmt==='bare') return String(p);
+  if(L.placeFmt==='medal') return MEDAL[p]||('מקום '+(ORD[p]||p));
+  return 'מקום '+(ORD[p]||p);
+}
+function baseDate(){
+  const s=L.date||(COMP&&COMP.date)||'';
+  const d=s?new Date(s+'T12:00:00'):new Date();
+  return isNaN(d)?new Date():d;
+}
+function dateText(){
+  const d=baseDate(), dd=d.getDate(), mm=d.getMonth()+1, yy=d.getFullYear();
+  if(L.dateFmt==='dot') return `${dd}.${mm}.${yy}`;
+  if(L.dateFmt==='long') return `${dd} ב${HEB_M[mm-1]} ${yy}`;
+  return `${String(dd).padStart(2,'0')}/${String(mm).padStart(2,'0')}/${yy}`;
+}
+function textFor(k,r){
+  if(k==='comp') return L.compText||(COMP&&COMP.name)||'';
+  if(k==='name') return r?r.name:'ישראל ישראלי';
+  if(k==='place') return placeText(r?r.place:1);
+  if(k==='date') return dateText();
+  if(k==='cat') return r?r.cat:'בנים עד 40 ק״ג';
+  if(k==='club') return r?r.club:'מועדון';
+  return '';
+}
+
+// ═════════ page building (same code for preview and print) ═════════
+const _cv=document.createElement('canvas').getContext('2d');
+function fitPt(text,f){
+  // shrink the font until the text fits the field's width (never below 45%)
+  _cv.font=`${f.bold?700:400} ${f.size}pt "${f.font}"`;
+  const wmm=_cv.measureText(text).width/MM;
+  if(!wmm||wmm<=f.w) return f.size;
+  return Math.max(f.size*0.45, f.size*f.w/wmm*0.98);
+}
+function fieldBox(k,f){
+  const left=(f.align==='center'?f.x-f.w/2:f.align==='right'?f.x-f.w:f.x)+(+L.offX||0);
+  return {left, top:f.y+(+L.offY||0)};
+}
+function buildPage(r,opt){
+  opt=opt||{};
+  const pg=document.createElement('div'); pg.className='cpage';
+  pg.style.width=L.w+'mm'; pg.style.height=L.h+'mm';
+  if(opt.bg&&_bgUrl){ const im=document.createElement('img'); im.className='bg'; im.src=_bgUrl; im.style.opacity=opt.bgOpacity==null?1:opt.bgOpacity; pg.appendChild(im); }
+  if(opt.grid){
+    for(let x=0;x<=L.w;x+=10){ const g=document.createElement('div'); g.className='grid-line'; g.style.cssText=`left:${x}mm;top:0;bottom:0;width:${x%50?0.1:0.3}mm`; pg.appendChild(g);
+      if(x%20===0){ const t=document.createElement('div'); t.className='grid-lbl'; t.style.cssText=`left:${x+0.6}mm;top:1mm`; t.textContent=x; pg.appendChild(t);} }
+    for(let y=0;y<=L.h;y+=10){ const g=document.createElement('div'); g.className='grid-line'; g.style.cssText=`top:${y}mm;left:0;right:0;height:${y%50?0.1:0.3}mm`; pg.appendChild(g);
+      if(y%20===0&&y){ const t=document.createElement('div'); t.className='grid-lbl'; t.style.cssText=`top:${y+0.6}mm;left:1mm`; t.textContent=y; pg.appendChild(t);} }
+  }
+  FIELDS.forEach(({k,label})=>{
+    const f=L.f[k]; if(!f||!f.on) return;
+    const txt=textFor(k,r); if(!txt&&!opt.edit) return;
+    const b=fieldBox(k,f);
+    const el=document.createElement('div'); el.className='cf'; el.dataset.k=k;
+    el.style.cssText=`left:${b.left}mm;top:${b.top}mm;width:${f.w}mm;text-align:${f.align};font-family:"${f.font}",sans-serif;font-weight:${f.bold?700:400};font-size:${fitPt(txt,f)}pt;color:${f.color||'#000'}`;
+    el.textContent=txt;
+    if(opt.edit){ const t=document.createElement('span'); t.className='tag'; t.textContent=label; el.appendChild(t); if(SEL===k) el.classList.add('sel'); }
+    pg.appendChild(el);
+    if(opt.grid){
+      const bx=document.createElement('div'); bx.className='tbox'; bx.style.cssText=`left:${b.left}mm;top:${b.top}mm;width:${f.w}mm;height:${f.size*PT*1.3}mm`; pg.appendChild(bx);
+      const cr=document.createElement('div'); cr.className='cross'; cr.style.cssText=`left:${f.x+(+L.offX||0)}mm;top:${b.top}mm`; pg.appendChild(cr);
+    }
+  });
+  return pg;
+}
+
+// ═════════ preview with dragging ═════════
+let _scale=1;
+function draw(){
+  const box=document.getElementById('pv-box'), outer=document.getElementById('pv-outer');
+  const avail=Math.max(320,outer.clientWidth-28);
+  _scale=Math.min(avail/(L.w*MM), 560/(L.h*MM));
+  box.style.width=(L.w*MM*_scale)+'px'; box.style.height=(L.h*MM*_scale)+'px';
+  const pg=buildPage(CUR,{edit:true,bg:true,bgOpacity:L.bgOpacity});
+  pg.style.transform=`scale(${_scale})`;
+  box.innerHTML=''; box.appendChild(pg);
+  document.getElementById('pv-who').textContent=CUR?`· ${CUR.name} — ${CUR.cat}`:'· דוגמה';
+  pg.querySelectorAll('.cf').forEach(el=>el.addEventListener('pointerdown',startDrag));
+  renderFieldTable();
+}
+let _drag=null;
+function startDrag(e){
+  const k=e.currentTarget.dataset.k; SEL=k;
+  _drag={k,sx:e.clientX,sy:e.clientY,x0:L.f[k].x,y0:L.f[k].y,el:e.currentTarget};
+  e.currentTarget.setPointerCapture(e.pointerId);
+  document.querySelectorAll('.pv-box .cf').forEach(c=>c.classList.toggle('sel',c.dataset.k===k));
+  e.preventDefault();
+}
+window.addEventListener('pointermove',e=>{
+  if(!_drag) return;
+  const f=L.f[_drag.k];
+  f.x=Math.round((_drag.x0+(e.clientX-_drag.sx)/_scale/MM)*2)/2;
+  f.y=Math.round((_drag.y0+(e.clientY-_drag.sy)/_scale/MM)*2)/2;
+  const b=fieldBox(_drag.k,f); _drag.el.style.left=b.left+'mm'; _drag.el.style.top=b.top+'mm';
+  syncRow(_drag.k);
+});
+window.addEventListener('pointerup',()=>{ if(_drag){ _drag=null; save(); draw(); } });
+window.addEventListener('keydown',e=>{
+  if(!SEL||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName)) return;
+  const d=e.shiftKey?5:1, f=L.f[SEL];
+  if(e.key==='ArrowLeft') f.x-=d; else if(e.key==='ArrowRight') f.x+=d;
+  else if(e.key==='ArrowUp') f.y-=d; else if(e.key==='ArrowDown') f.y+=d;
+  else if(e.key==='Escape'){ SEL=null; draw(); return; } else return;
+  e.preventDefault(); save(); draw();
+});
+window.addEventListener('resize',()=>draw());
+
+function renderFieldTable(){
+  const tb=document.getElementById('ft');
+  if(tb.contains(document.activeElement)){ FIELDS.forEach(({k})=>syncRow(k)); return; }   // don't steal focus while typing
+  tb.innerHTML=FIELDS.map(({k,label})=>{ const f=L.f[k]; return `<tr data-k="${k}" class="${SEL===k?'sel':''}" onclick="SEL='${k}';document.querySelectorAll('#ft tr').forEach(t=>t.classList.toggle('sel',t.dataset.k==='${k}'))">
+    <td><input type="checkbox" ${f.on?'checked':''} onchange="setF('${k}','on',this.checked)"></td>
+    <td style="font-weight:700;white-space:nowrap">${label}</td>
+    <td><input type="number" step="0.5" class="fc" data-p="x" value="${f.x}" onchange="setF('${k}','x',+this.value)"></td>
+    <td><input type="number" step="0.5" class="fc" data-p="y" value="${f.y}" onchange="setF('${k}','y',+this.value)"></td>
+    <td><input type="number" step="1" min="6" max="120" class="fc" data-p="size" value="${f.size}" onchange="setF('${k}','size',+this.value)"></td>
+    <td><button class="btn b${f.bold?' on':''}" onclick="setF('${k}','bold',${!f.bold})" title="מודגש">B</button></td>
+    <td><select class="fc" onchange="setF('${k}','align',this.value)">${[['right','ימין'],['center','מרכז'],['left','שמאל']].map(([v,t])=>`<option value="${v}"${f.align===v?' selected':''}>${t}</option>`).join('')}</select></td>
+    <td><input type="number" step="1" min="10" class="fc" data-p="w" value="${f.w}" onchange="setF('${k}','w',+this.value)"></td>
+    <td><select class="fc" onchange="setF('${k}','font',this.value)">${FONTS.map(n=>`<option${f.font===n?' selected':''} style="font-family:'${n}'">${n}</option>`).join('')}</select></td>
+    <td><input type="color" value="${f.color||'#000000'}" onchange="setF('${k}','color',this.value)" style="width:34px;height:26px;border:none;background:none"></td>
+  </tr>`; }).join('');
+}
+function syncRow(k){
+  const tr=document.querySelector(`#ft tr[data-k="${k}"]`); if(!tr) return;
+  ['x','y','size','w'].forEach(p=>{ const i=tr.querySelector(`input[data-p="${p}"]`); if(i&&document.activeElement!==i) i.value=L.f[k][p]; });
+}
+async function setF(k,p,v){
+  if(['x','y','size','w'].includes(p)&&!isFinite(v)) return;
+  L.f[k][p]=v; SEL=k; save();
+  if(p==='font') try{ await document.fonts.load(`700 20pt "${v}"`,'אבג'); }catch(e){}
+  document.getElementById('ft').innerHTML=''; draw();
+}
+
+// ═════════ paper ═════════
+function setPaper(v){
+  const [w,h]=PAPERS[v]||[L.w,L.h];
+  document.getElementById('custom-size').style.display=v==='C'?'block':'none';
+  if(v!=='C') resize(w,h);
+  L.paper=v; save(); applyPageSize(); draw();
+}
+function setCustom(){
+  const w=+document.getElementById('pw').value, h=+document.getElementById('ph').value;
+  if(w>=50&&h>=50&&w<=500&&h<=500){ resize(w,h); save(); applyPageSize(); draw(); }
+}
+// keep every field in the same relative spot when the paper changes
+function resize(w,h){
+  const sx=w/L.w, sy=h/L.h;
+  const sz=Math.min(sx,sy);
+  Object.values(L.f).forEach(f=>{ f.x=Math.round(f.x*sx*2)/2; f.y=Math.round(f.y*sy*2)/2; f.w=Math.round(f.w*sx); f.size=Math.max(6,Math.round(f.size*sz)); });
+  L.w=w; L.h=h;
+}
+function applyPageSize(){ document.getElementById('page-size').textContent=`@page{size:${L.w}mm ${L.h}mm;margin:0;}`; }
+
+// ═════════ background picture of the pre-printed sheet ═════════
+let _bgUrl=null;
+async function loadBg(){
+  try{ const r=await MediaStore.get('cert_bg'); if(r&&r.blob){ _bgUrl=URL.createObjectURL(r.blob); } }catch(e){}
+}
+async function setBg(inp){
+  const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
+  try{ await MediaStore.put('cert_bg',f,{name:f.name}); }catch(e){ toast('⚠ לא נשמר במחשב'); }
+  if(_bgUrl) URL.revokeObjectURL(_bgUrl);
+  _bgUrl=URL.createObjectURL(f); draw(); toast('✓ התמונה נטענה — היא לתצוגה בלבד');
+}
+async function clearBg(){ try{ await MediaStore.del('cert_bg'); }catch(e){} if(_bgUrl) URL.revokeObjectURL(_bgUrl); _bgUrl=null; draw(); }
+
+// ═════════ printing ═════════
+async function fontsReady(){
+  const used=[...new Set(Object.values(L.f).filter(f=>f.on).map(f=>f.font))];
+  try{ await Promise.all(used.map(n=>document.fonts.load(`700 20pt "${n}"`,'אבגד'))); }catch(e){}
+  try{ await document.fonts.ready; }catch(e){}
+}
+async function printPages(list,opt){
+  await fontsReady(); applyPageSize();
+  const root=document.getElementById('print-root'); root.innerHTML='';
+  list.forEach(r=>root.appendChild(buildPage(r,opt)));
+  await new Promise(r=>setTimeout(r,150));
+  window.print();
+}
+async function printSelected(){
+  const list=chosen(); if(!list.length) return;
+  _lastPrinted=list.map(r=>r.key);
+  await printPages(list,{bg:L.printBg});
+  document.getElementById('ap-txt').textContent=`ההדפסה של ${list.length} תעודות הצליחה?`;
+  document.getElementById('after-print').classList.add('show');
+}
+function printTest(){ _lastPrinted=[]; printPages([CUR||null],{grid:true,bg:L.printBg}); }
+function markPrinted(yes){
+  document.getElementById('after-print').classList.remove('show');
+  if(yes){ _lastPrinted.forEach(k=>printedSet.add(k)); savePrinted(); toast(`✓ ${_lastPrinted.length} סומנו כמודפסים`); }
+  _lastPrinted=[]; renderList();
+}
+function clearPrinted(){ if(!printedSet.size) return; if(!confirm('למחוק את כל סימוני "הודפס" בתחרות הזו?')) return; printedSet=new Set(); savePrinted(); renderList(); }
+
+// ═════════ layout file (move the settings to another computer) ═════════
+function exportLayout(){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(L,null,2)],{type:'application/json'}));
+  a.download='certificate-layout.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+}
+function importLayout(inp){
+  const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=()=>{ try{ const s=JSON.parse(rd.result); if(!s||!s.f) throw 0; localStorage.setItem(LKEY,JSON.stringify(s)); L=loadLayout(); syncInputs(); applyPageSize(); draw(); toast('✓ ההגדרות נטענו'); }catch(e){ toast('⚠ קובץ לא תקין'); } };
+  rd.readAsText(f);
+}
+function resetLayout(){ if(!confirm('לאפס את כל המיקומים וההגדרות?')) return; L=defLayout(); save(); syncInputs(); applyPageSize(); draw(); }
+function syncInputs(){
+  document.getElementById('paper').value=L.paper||'A4L';
+  document.getElementById('custom-size').style.display=L.paper==='C'?'block':'none';
+  document.getElementById('pw').value=L.w; document.getElementById('ph').value=L.h;
+  document.getElementById('comp-text').value=L.compText||'';
+  document.getElementById('date-val').value=L.date||'';
+  document.getElementById('date-fmt').value=L.dateFmt||'dmy';
+  document.getElementById('place-fmt').value=L.placeFmt||'word';
+  document.getElementById('part-text').value=L.partText||'';
+  document.getElementById('off-x').value=L.offX||0; document.getElementById('off-y').value=L.offY||0;
+  document.getElementById('bg-op').value=L.bgOpacity||0.55;
+  document.getElementById('print-bg').checked=!!L.printBg;
+  document.getElementById('ft').innerHTML='';
+}
+
+(async function(){
+  syncInputs(); applyPageSize();
+  await loadBg();
+  draw();
+  try{ await document.fonts.ready; }catch(e){}
+  await reload();
+})();
+</script>
+</body>
+</html>
