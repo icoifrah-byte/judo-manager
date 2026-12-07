@@ -54,6 +54,19 @@ body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height
 .row-win{background:rgba(74,232,154,.05);}
 .row-live{background:rgba(232,200,74,.05);}
 .row-susp{background:rgba(155,89,182,.05);}
+.row-wd{background:rgba(255,90,90,.09)!important;box-shadow:inset 3px 0 0 #ff5a5a;}
+.badge-wd{background:rgba(255,90,90,.2);color:#ff8a8a;font-weight:700;}
+/* "שינויים בקרבות" — injuries / withdrawals reported from the referee screens */
+#wd-panel{display:none;margin-bottom:14px;border:2px solid #ff5a5a;border-radius:12px;background:#2a1214;padding:12px 16px;animation:wdPulse 1.6s ease-in-out infinite;}
+@keyframes wdPulse{0%,100%{box-shadow:0 0 0 0 rgba(255,90,90,.45);}50%{box-shadow:0 0 0 6px rgba(255,90,90,0);}}
+.wd-h{font-size:17px;font-weight:900;color:#ff8a8a;margin-bottom:2px;}
+.wd-sub{font-size:12px;color:#e7b8b8;margin-bottom:8px;}
+.wd-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;background:rgba(0,0,0,.25);border-radius:8px;margin-top:6px;}
+.wd-who{font-weight:800;font-size:15px;}
+.wd-meta{font-size:12px;color:var(--text2);flex:1;min-width:220px;}
+.wd-btn{background:#1e2130;border:1px solid #3a3f52;color:var(--text);border-radius:6px;padding:5px 12px;font:600 12px inherit;cursor:pointer;font-family:inherit;}
+.wd-btn:hover{border-color:#e8c84a;}
+.wd-btn.pri{background:#e8c84a;color:#111;border-color:#e8c84a;}
 .row-late{background:rgba(232,200,74,.04);border-right:2px solid rgba(232,200,74,.4);}
 
 /* dot indicators */
@@ -160,6 +173,7 @@ body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height
 </div>
 
 <div class="content">
+  <div id="wd-panel"></div>
   <div class="tatami-grid" id="tatami-grid"></div>
 </div>
 
@@ -493,9 +507,10 @@ function renderTatami(t){
   upcoming.forEach((m,i)=>{
     const b=cname(m.blue,m.bRole,m.bRef), w=cname(m.white,m.wRole,m.wRef);
     const isSusp=m.status==='suspended';
+    const isWd=isSusp&&m.susp&&m.susp.type==='withdraw';
     const _cc=catColor(m.catId);
     const _fut=m.future?' row-future':'';
-    rows+=`<div class="match-row up-row ${isSusp?'row-susp':''}${_fut}" id="mr-${m.id}"
+    rows+=`<div class="match-row up-row ${isWd?'row-wd':isSusp?'row-susp':''}${_fut}" id="mr-${m.id}"
         draggable="true"
         data-mid="${m.id}" data-tid="${t.id}"
         ondragstart="dragStart(event)" ondragend="dragEnd(event)"
@@ -512,11 +527,12 @@ function renderTatami(t){
           <span class="${w.k?'nm-white':'nm-unknown'}">${w.t}</span>
         </div>
         <div class="mmeta"><span class="cat-tag" style="background:${_cc}">${m.category}</span> ${badge(m.stage)} · קרב #${m.matchNum}
-          ${isSusp?'<span class="badge badge-susp">⏸ מושהה</span>':''}</div>
+          ${isWd?`<span class="badge badge-wd">🚑 ${esc(m.susp.name||'')} ${m.susp.reason==='injury'?'נפצע':'פרש'}</span>`:isSusp?'<span class="badge badge-susp">⏸ מושהה</span>':''}</div>
       </div>
       <div class="row-actions">
         <button class="act warn" onclick="openMove('${m.id}')" title="העבר מזרן">↔</button>
-        <button class="act purple" onclick="openSuspend('${m.id}')" title="${isSusp?'בטל השהייה':'השהה'}">${isSusp?'▶':'⏸'}</button>
+        ${isWd?`<button class="act purple" onclick="wdReturn('${m.id}')" title="החזר את הקרב לתור">↩</button>`
+              :`<button class="act purple" onclick="openSuspend('${m.id}')" title="${isSusp?'בטל השהייה':'השהה'}">${isSusp?'▶':'⏸'}</button>`}
       </div>
     </div>`;
   });
@@ -1188,6 +1204,8 @@ async function loadRealMatches(){
       matches:(c.matches||[]),
     }));
     document.getElementById('h-title').textContent=`שליטה — ${compName}`;
+    WD=collectWithdraws(cats); _wdSig=WD.map(w=>w.id).sort().join(',');
+    renderWdPanel();
     render();
   }catch(e){
     console.error('control load error:',e);
@@ -1195,6 +1213,61 @@ async function loadRealMatches(){
     render();
   }
 }
+
+
+// ═══════════════════════════════════
+// שינויים בקרבות — injuries / withdrawals reported by the referee screens
+// (match status 'suspended', susp.type 'withdraw'). Nobody got a win: the manager decides —
+// rearrange the tree (opens bracket.html on that category) or return the match to the queue.
+// ═══════════════════════════════════
+let WD=[], _wdSig='';
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function wdTime(iso){ try{ const d=new Date(iso); return d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } }
+function collectWithdraws(cats){
+  const out=[];
+  (cats||[]).forEach(c=>(c.matches||[]).forEach(m=>{
+    if(m.status==='suspended'&&m.susp&&m.susp.type==='withdraw')
+      out.push({id:m.id,catId:c.id,cat:c.name,num:m.match_num,stage:m.stage||'',mat:Number(m.tatami_id)||Number(c.tatami_id)||1,susp:m.susp});
+  }));
+  return out.sort((a,b)=>String(a.susp.at||'').localeCompare(String(b.susp.at||'')));
+}
+function renderWdPanel(){
+  const el=document.getElementById('wd-panel'); if(!el) return;
+  if(!WD.length){ el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display='block';
+  el.innerHTML=`<div class="wd-h">🚑 שינויים בקרבות (${WD.length})</div>
+    <div class="wd-sub">מתחרה דווח כפצוע או כפורש מהשיפוט. אף אחד לא קיבל ניצחון — הקרב יצא מהתור עד שתחליט. אפשר לסדר את העץ (להוציא או להחליף מתחרה, או לקבוע תוצאה בלחיצה על הקרב) או להחזיר את הקרב לתור.</div>`+
+    WD.map(w=>`<div class="wd-item">
+      <span class="wd-who">${w.susp.reason==='injury'?'🤕':'🏳'} ${esc(w.susp.name)}${w.susp.club?` <span style="font-weight:400;color:var(--text2)">· ${esc(w.susp.club)}</span>`:''} — ${w.susp.reason==='injury'?'נפצע':'פרש'}</span>
+      <span class="wd-meta">${esc(w.cat)} · ${esc(w.stage)} · קרב #${w.num} · מזרן ${w.mat}${w.susp.opponent?` · מול ${esc(w.susp.opponent)}`:''} · ${wdTime(w.susp.at)}${w.susp.note?` · "${esc(w.susp.note)}"`:''}</span>
+      <button class="wd-btn pri" onclick="window.open('bracket.html?cat=${encodeURIComponent(w.catId)}','_blank')">🌳 סדר בעץ</button>
+      <button class="wd-btn" onclick="wdReturn('${w.id}')">↩ החזר לתור</button>
+    </div>`).join('');
+}
+async function wdReturn(matchId){
+  const w=WD.find(x=>String(x.id)===String(matchId));
+  if(!confirm(`להחזיר את הקרב לתור?${w?`\n\n${w.susp.name} (${w.cat}, קרב #${w.num}) ימשיך להתחרות.`:''}`)) return;
+  // the report stays on the match as history (יומן קרבות), marked as returned
+  const keep=w?{...w.susp,type:'withdraw_returned',returned_at:new Date().toISOString()}:null;
+  try{ await DB.updateMatch(matchId,{status:'pending',susp:keep}); }
+  catch(e){ toast('⚠ לא נשמר — בדוק חיבור'); return; }
+  toast('↩ הקרב חזר לתור');
+  await loadRealMatches();
+}
+// light check every 15s: only reloads the mats when the list of reports changed
+async function pollWithdraws(){
+  try{
+    if(typeof _dragMid!=='undefined'&&_dragMid) return;
+    const ids=(STATE.allCats||[]).map(c=>c.id); if(!ids.length) return;
+    const rows=await DB.getSuspendedMatches(ids);
+    const sig=(rows||[]).filter(m=>m.susp&&m.susp.type==='withdraw').map(m=>m.id).sort().join(',');
+    if(sig!==_wdSig){
+      const anyModal=[...document.querySelectorAll('.ov,.modal-ov')].some(o=>!o.classList.contains('h'));
+      if(!anyModal) await loadRealMatches();
+    }
+  }catch(e){}
+}
+setInterval(pollWithdraws,15000);
 
 // Start a waiting champion-of-champions tournament as soon as all its categories have finished
 setInterval(async()=>{
