@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>הדפסת תעודות — Judo Manager</title>
-<!-- read-only page: results come from the database, nothing is written there (no write secret) -->
+<!-- results are only read; writing is used to keep the certificate layout in the cloud (media_files) -->
+<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
 <script src="db.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;900&family=Frank+Ruhl+Libre:wght@400;700;900&family=David+Libre:wght@400;700&family=Rubik:wght@400;700&family=Assistant:wght@400;700&family=Secular+One&family=Suez+One&family=Bellefair&display=swap" rel="stylesheet">
 <style id="page-size">@page{size:297mm 210mm;margin:0;}</style>
@@ -68,7 +69,7 @@ button,input,select{font-family:inherit;}
 .ft th{color:var(--text2);font-weight:600;text-align:right;padding:4px 3px;border-bottom:1px solid var(--border);white-space:nowrap;}
 .ft td{padding:3px;border-bottom:1px solid rgba(255,255,255,.04);}
 .ft tr.sel td{background:rgba(30,106,224,.12);}
-.ft input[type=number]{width:58px;}
+.ft input[type=number]{width:72px;}
 .ft select{max-width:120px;}
 .ft .b{min-width:28px;font-weight:900;}
 .ft .b.on{background:var(--accent);color:#111;border-color:var(--accent);}
@@ -77,6 +78,17 @@ button,input,select{font-family:inherit;}
 .grid2 .fc{width:100%;}
 .tip{font-size:11px;color:var(--text2);line-height:1.6;margin-top:6px;}
 .tip b{color:var(--text);}
+.ovp{margin-top:12px;border-top:1px solid var(--border);padding-top:10px;}
+.ovh{font-weight:800;font-size:13px;margin-bottom:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.ovg{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px 12px;}
+.ovg label{display:block;font-size:11px;color:var(--text2);margin-bottom:2px;}
+.ovg .fc{width:100%;}
+.ovg .fc.ch{border-color:var(--accent);background:rgba(232,200,74,.07);}
+.edited{font-size:10px;color:var(--accent);white-space:nowrap;}
+.ft .del{background:none;border:none;color:var(--text2);cursor:pointer;font-size:14px;padding:2px 6px;}
+.ft .del:hover{color:var(--red);}
+.ft .txt{width:180px;}
+#cloud-st{font-weight:600;}
 .toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111318;border:1px solid var(--border);border-radius:8px;padding:9px 18px;color:var(--grn);font-weight:600;z-index:999;}
 #after-print{display:none;position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#111318;border:1px solid var(--accent);border-radius:10px;padding:10px 16px;z-index:998;gap:10px;align-items:center;}
 #after-print.show{display:flex;}
@@ -142,17 +154,23 @@ button,input,select{font-family:inherit;}
         <h3>תצוגה מקדימה <span class="sub" id="pv-who"></span><span class="grow"></span>
           <span class="sub">גרור שדה כדי להזיז · חיצים = 1 מ״מ (Shift = 5)</span></h3>
         <div class="pv-outer" id="pv-outer"><div class="pv-box" id="pv-box"></div></div>
+        <div class="ovp" id="ov-panel"></div>
       </div>
       <div class="card">
-        <h3>מיקום השדות על הדף <span class="grow"></span>
+        <h3>מיקום השדות על הדף <span class="sub" id="cloud-st"></span><span class="grow"></span>
           <button class="btn" onclick="exportLayout()" title="שמירת ההגדרות לקובץ — להעברה למחשב אחר">⬇ ייצוא</button>
           <button class="btn" onclick="document.getElementById('imp').click()">⬆ ייבוא</button>
           <input type="file" id="imp" accept=".json,application/json" style="display:none" onchange="importLayout(this)">
           <button class="btn" onclick="resetLayout()">אפס</button></h3>
         <table class="ft"><thead><tr>
           <th></th><th>שדה</th><th title="מרחק מהקצה השמאלי של הדף (מ״מ) — נקודת העיגון לפי היישור">X מ״מ</th><th title="מרחק מהקצה העליון עד אמצע השורה (מ״מ)">Y מ״מ</th>
-          <th>גודל pt</th><th></th><th>יישור</th><th title="רוחב מקסימלי — טקסט ארוך יותר מתכווץ">רוחב מ״מ</th><th>גופן</th><th>צבע</th>
+          <th>גודל pt</th><th></th><th>יישור</th><th title="רוחב מקסימלי — טקסט ארוך יותר מתכווץ">רוחב מ״מ</th><th>גופן</th><th>צבע</th><th></th>
         </tr></thead><tbody id="ft"></tbody></table>
+        <div class="row" style="margin-top:8px">
+          <select class="fc" id="add-kind"></select>
+          <button class="btn" onclick="addField()">➕ הוסף שדה</button>
+          <span class="sub">בטקסט נוסף אפשר לשלב: {שם} {מקום} {תחרות} {תאריך} {קטגוריה} {מועדון}</span>
+        </div>
         <div class="grid2">
           <div><label>גודל נייר</label>
             <select class="fc" id="paper" onchange="setPaper(this.value)">
@@ -197,14 +215,10 @@ button,input,select{font-family:inherit;}
 const MM=96/25.4;                       // CSS px per millimetre
 const PT=25.4/72;                       // millimetres per point
 const PAPERS={A4L:[297,210],A4P:[210,297],A5L:[210,148],A5P:[148,210]};
-const FIELDS=[
-  {k:'comp', label:'שם התחרות'},
-  {k:'name', label:'שם'},
-  {k:'place',label:'מקום'},
-  {k:'date', label:'תאריך'},
-  {k:'cat',  label:'קטגוריה'},
-  {k:'club', label:'מועדון'},
-];
+// what a field shows: one of the competition details, or free text the user types
+const KINDS={comp:'שם התחרות',name:'שם',place:'מקום',date:'תאריך',cat:'קטגוריה',club:'מועדון',text:'טקסט נוסף'};
+const BUILTIN=['comp','name','place','date','cat','club'];
+const TOKENS={'שם':'name','מקום':'place','תחרות':'comp','תאריך':'date','קטגוריה':'cat','מועדון':'club'};
 const FONTS=['Heebo','Frank Ruhl Libre','David Libre','Rubik','Assistant','Secular One','Suez One','Bellefair','Arial'];
 const ORD={1:'ראשון',2:'שני',3:'שלישי',4:'רביעי',5:'חמישי',6:'שישי',7:'שביעי'};
 const MEDAL={1:'מדליית זהב',2:'מדליית כסף',3:'מדליית ארד'};
@@ -213,31 +227,79 @@ const LKEY='judo_cert_layout_v1';
 
 function defLayout(){
   return { paper:'A4L', w:297, h:210, offX:0, offY:0, compText:'', date:'', dateFmt:'dmy', placeFmt:'word',
-    partText:'תעודת השתתפות', bgOpacity:0.55, printBg:false,
+    partText:'תעודת השתתפות', bgOpacity:0.55, printBg:false, savedAt:0,
+    order:['comp','name','place','date','cat','club'],
     f:{
-      comp: {on:true, x:148.5,y:42, size:26,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
-      name: {on:true, x:148.5,y:95, size:40,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
-      place:{on:true, x:148.5,y:125,size:28,bold:true, align:'center',w:200,font:'Heebo',color:'#000000'},
-      date: {on:true, x:60,   y:180,size:16,bold:false,align:'center',w:80, font:'Heebo',color:'#000000'},
-      cat:  {on:false,x:148.5,y:145,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
-      club: {on:false,x:148.5,y:110,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
+      comp: {kind:'comp', on:true, x:148.5,y:42, size:26,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
+      name: {kind:'name', on:true, x:148.5,y:95, size:40,bold:true, align:'center',w:230,font:'Heebo',color:'#000000'},
+      place:{kind:'place',on:true, x:148.5,y:125,size:28,bold:true, align:'center',w:200,font:'Heebo',color:'#000000'},
+      date: {kind:'date', on:true, x:60,   y:180,size:16,bold:false,align:'center',w:80, font:'Heebo',color:'#000000'},
+      cat:  {kind:'cat',  on:false,x:148.5,y:145,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
+      club: {kind:'club', on:false,x:148.5,y:110,size:18,bold:false,align:'center',w:200,font:'Heebo',color:'#000000'},
     }};
+}
+// any saved layout (also the first version, which had six fixed fields) → today's shape
+function normLayout(s){
+  const d=defLayout();
+  if(!s||typeof s!=='object'||!s.f) return d;
+  const src=s.f;
+  const order=(Array.isArray(s.order)?s.order:BUILTIN).filter(k=>src[k]||(!Array.isArray(s.order)&&d.f[k]));
+  const f={};
+  order.forEach(k=>{
+    const kind=(src[k]&&src[k].kind)||(BUILTIN.includes(k)?k:'text');
+    f[k]={...(d.f[k]||d.f.name),...(src[k]||{}),kind};
+  });
+  return {...d,...s,order,f};
 }
 let L=loadLayout();
 function loadLayout(){
-  const d=defLayout();
-  try{
-    const s=JSON.parse(localStorage.getItem(LKEY)||'null');
-    if(s&&typeof s==='object'){ const f={...d.f}; Object.keys(f).forEach(k=>{ f[k]={...d.f[k],...((s.f||{})[k]||{})}; }); return {...d,...s,f}; }
-  }catch(e){}
-  return d;
+  try{ return normLayout(JSON.parse(localStorage.getItem(LKEY)||'null')); }catch(e){ return defLayout(); }
 }
-function save(){ try{ localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){} }
+function save(){
+  L.savedAt=Date.now();
+  try{ localStorage.setItem(LKEY,JSON.stringify(L)); }catch(e){}
+  clearTimeout(_cloudTimer); _cloudTimer=setTimeout(pushLayout,1500); cloudState('saving');
+}
+
+// ═════════ the layout lives in the cloud too: same positions on every computer, every competition ═════════
+let _cloudTimer=null;
+function cloudState(st){
+  const el=document.getElementById('cloud-st'); if(!el) return;
+  el.textContent=st==='ok'?'· ☁ שמור לכל המחשבים':st==='saving'?'· ⏳ שומר…':st==='local'?'· ⚠ נשמר רק במחשב הזה (אין חיבור)':'';
+  el.style.color=st==='ok'?'var(--grn)':st==='local'?'#f3c98b':'var(--text2)';
+}
+async function pushLayout(){
+  try{
+    await MediaCloud.upload('cert_layout',new Blob([JSON.stringify(L)],{type:'application/json'}),{name:'certificate-layout.json',type:'application/json'});
+    cloudState('ok');
+  }catch(e){ console.warn('layout → cloud:',e); cloudState('local'); }
+}
+// newer one wins: the cloud copy (saved from another computer) or this computer's
+async function pullLayout(){
+  try{
+    const r=await MediaCloud.get('cert_layout');
+    if(!r||!r.blob){ if(localStorage.getItem(LKEY)) await pushLayout(); else cloudState('ok'); return; }
+    const s=JSON.parse(await r.blob.text());
+    if((+s.savedAt||0)>(+L.savedAt||0)){
+      try{ localStorage.setItem(LKEY,JSON.stringify(s)); }catch(e){}
+      L=normLayout(s); syncInputs(); applyPageSize(); draw();
+      cloudState('ok');
+    } else if((+L.savedAt||0)>(+s.savedAt||0)) await pushLayout();
+    else cloudState('ok');
+  }catch(e){ console.warn('layout ← cloud:',e); cloudState('local'); }
+}
 
 // ═════════ data ═════════
 let COMP=null, R=[], NOTES={open:[],tied:[]}, CUR=null, SEL=null;
 const off=new Set();             // recipients unticked by hand
 let printedSet=new Set(), _lastPrinted=[];
+// text changed by hand for one certificate: {recipientKey:{fieldKey:text}} — per competition, results untouched
+let EDITS={};
+function eKey(){ return 'judo_cert_edits_'+(localStorage.getItem('judo_active_comp')||''); }
+function loadEdits(){ try{ EDITS=JSON.parse(localStorage.getItem(eKey())||'{}')||{}; }catch(e){ EDITS={}; } }
+function saveEdits(){ try{ localStorage.setItem(eKey(),JSON.stringify(EDITS)); }catch(e){} }
+function hasEdits(r){ return !!(r&&EDITS[r.key]&&Object.keys(EDITS[r.key]).length); }
+function dispName(r){ return (r&&EDITS[r.key]&&EDITS[r.key].name)||(r?r.name:''); }
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function toast(m){ const t=document.createElement('div'); t.className='toast'; t.textContent=m; document.body.appendChild(t); setTimeout(()=>t.remove(),2800); }
 function pKey(){ return 'judo_cert_printed_'+(localStorage.getItem('judo_active_comp')||''); }
@@ -318,7 +380,7 @@ async function reload(){
         R.push({key:cat.id+'|'+cp.id,catId:cat.id,cat:cat.name,name:cp.name||'',club:cp.club||'',place:null});
       });
     });
-    loadPrinted();
+    loadPrinted(); loadEdits();
     fillFilters(); renderList();
     if(!CUR||!R.find(r=>r.key===CUR.key)) CUR=visible()[0]||R[0]||null;
     draw();
@@ -375,7 +437,8 @@ function renderList(){
   list.innerHTML=v.map(r=>`<div class="li${CUR&&CUR.key===r.key?' cur':''}" onclick="showOne('${r.key}')">
       <input type="checkbox" ${off.has(r.key)?'':'checked'} onclick="event.stopPropagation();tick('${r.key}',this.checked)">
       <span class="pl${r.place&&r.place<=3?' p'+r.place:''}">${r.place||'—'}</span>
-      <span class="nm"><b>${esc(r.name)}</b><div class="meta">${esc(r.cat)}${r.club?' · '+esc(r.club):''}</div></span>
+      <span class="nm"><b>${esc(dispName(r))}</b><div class="meta">${esc(r.cat)}${r.club?' · '+esc(r.club):''}</div></span>
+      ${hasEdits(r)?'<span class="edited" title="יש שינוי ידני בתעודה הזו">✏️ נערך</span>':''}
       ${printedSet.has(r.key)?'<span class="done">✓ הודפס</span>':''}
     </div>`).join('');
 }
@@ -402,14 +465,27 @@ function dateText(){
   if(L.dateFmt==='long') return `${dd} ב${HEB_M[mm-1]} ${yy}`;
   return `${String(dd).padStart(2,'0')}/${String(mm).padStart(2,'0')}/${yy}`;
 }
-function textFor(k,r){
-  if(k==='comp') return L.compText||(COMP&&COMP.name)||'';
-  if(k==='name') return r?r.name:'ישראל ישראלי';
-  if(k==='place') return placeText(r?r.place:1);
-  if(k==='date') return dateText();
-  if(k==='cat') return r?r.cat:'בנים עד 40 ק״ג';
-  if(k==='club') return r?r.club:'מועדון';
+function kindText(kind,r,raw){
+  if(!raw){ const o=r&&EDITS[r.key]&&EDITS[r.key][kind]; if(o) return o; }   // a hand edit of name/club/… also shows inside {tokens}
+  if(kind==='comp') return L.compText||(COMP&&COMP.name)||'';
+  if(kind==='name') return r?r.name:'ישראל ישראלי';
+  if(kind==='place') return placeText(r?r.place:1);
+  if(kind==='date') return dateText();
+  if(kind==='cat') return r?r.cat:'בנים עד 40 ק״ג';
+  if(kind==='club') return r?r.club:'מועדון';
   return '';
+}
+function fillTokens(t,r){ return String(t||'').replace(/\{([^}]+)\}/g,(m,w)=>TOKENS[w.trim()]?kindText(TOKENS[w.trim()],r):m); }
+function fieldLabel(k){ const f=L.f[k]; if(!f) return ''; return f.kind==='text'?'טקסט נוסף':KINDS[f.kind]; }
+// the text a field would print without any hand edit
+function autoText(k,r){
+  const f=L.f[k]; if(!f) return '';
+  if(f.kind==='text') return fillTokens(f.text,r);
+  return kindText(f.kind,r,true);
+}
+function textFor(k,r){
+  const o=r&&EDITS[r.key]&&EDITS[r.key][k];
+  return (o!=null&&o!=='')?o:autoText(k,r);
 }
 
 // ═════════ page building (same code for preview and print) ═════════
@@ -436,8 +512,9 @@ function buildPage(r,opt){
     for(let y=0;y<=L.h;y+=10){ const g=document.createElement('div'); g.className='grid-line'; g.style.cssText=`top:${y}mm;left:0;right:0;height:${y%50?0.1:0.3}mm`; pg.appendChild(g);
       if(y%20===0&&y){ const t=document.createElement('div'); t.className='grid-lbl'; t.style.cssText=`top:${y+0.6}mm;left:1mm`; t.textContent=y; pg.appendChild(t);} }
   }
-  FIELDS.forEach(({k,label})=>{
+  L.order.forEach(k=>{
     const f=L.f[k]; if(!f||!f.on) return;
+    const label=fieldLabel(k);
     const txt=textFor(k,r); if(!txt&&!opt.edit) return;
     const b=fieldBox(k,f);
     const el=document.createElement('div'); el.className='cf'; el.dataset.k=k;
@@ -463,10 +540,70 @@ function draw(){
   const pg=buildPage(CUR,{edit:true,bg:true,bgOpacity:L.bgOpacity});
   pg.style.transform=`scale(${_scale})`;
   box.innerHTML=''; box.appendChild(pg);
-  document.getElementById('pv-who').textContent=CUR?`· ${CUR.name} — ${CUR.cat}`:'· דוגמה';
+  document.getElementById('pv-who').textContent=CUR?`· ${dispName(CUR)} — ${CUR.cat}`:'· דוגמה';
   pg.querySelectorAll('.cf').forEach(el=>el.addEventListener('pointerdown',startDrag));
-  renderFieldTable();
+  renderFieldTable(); renderAddOptions(); renderOvPanel();
 }
+
+// ── hand edits for the certificate shown in the preview ──
+function renderOvPanel(){
+  const el=document.getElementById('ov-panel'); if(!el) return;
+  if(!CUR){ el.innerHTML='<div class="sub">בחר זוכה מהרשימה כדי לשנות טקסט רק בתעודה שלו.</div>'; return; }
+  const e=EDITS[CUR.key]||{}, n=Object.keys(e).length;
+  if(el.contains(document.activeElement)&&el.dataset.key===CUR.key){   // typing: keep the focus, refresh marks only
+    el.querySelectorAll('input[data-k]').forEach(i=>i.classList.toggle('ch',e[i.dataset.k]!=null));
+    const rb=el.querySelector('.ov-reset'); if(rb) rb.style.display=n?'':'none';
+    return;
+  }
+  el.dataset.key=CUR.key;
+  const ks=L.order.filter(k=>L.f[k]&&L.f[k].on);
+  el.innerHTML=`<div class="ovh">✏️ שינוי בתעודה של ${esc(CUR.name)} בלבד <span class="sub">— התחרות והתוצאות לא משתנות. שדה ריק = הטקסט הרגיל.</span><span class="grow" style="flex:1"></span>
+      <button class="btn ov-reset" onclick="clearOv()" style="${n?'':'display:none'}">↺ החזר למקור</button></div>
+    <div class="ovg">${ks.map(k=>`<div><label>${esc(fieldLabel(k))}</label>
+      <input class="fc${e[k]!=null?' ch':''}" data-k="${k}" value="${esc(e[k]??'')}" placeholder="${esc(autoText(k,CUR))}" oninput="setOv('${k}',this.value)"></div>`).join('')}</div>`;
+}
+function setOv(k,v){
+  if(!CUR) return;
+  const e=EDITS[CUR.key]||(EDITS[CUR.key]={});
+  if(String(v).trim()==='') delete e[k]; else e[k]=v;
+  if(!Object.keys(e).length) delete EDITS[CUR.key];
+  saveEdits(); draw(); renderList();
+}
+function clearOv(){
+  if(!CUR) return;
+  delete EDITS[CUR.key]; saveEdits();
+  const el=document.getElementById('ov-panel'); el.innerHTML=''; el.dataset.key='';
+  draw(); renderList();
+}
+
+// ── add / remove fields ──
+function renderAddOptions(){
+  const sel=document.getElementById('add-kind'); if(!sel||document.activeElement===sel) return;
+  const v=sel.value;
+  sel.innerHTML='<option value="text">טקסט נוסף</option>'+BUILTIN.filter(k=>!L.f[k]).map(k=>`<option value="${k}">${KINDS[k]}</option>`).join('');
+  if([...sel.options].some(o=>o.value===v)) sel.value=v;
+}
+function addField(){
+  const kind=document.getElementById('add-kind').value||'text';
+  let k=kind;
+  if(kind==='text') k='t'+Date.now().toString(36);
+  else if(L.f[k]) return;
+  // middle of the page, a line lower each time a field already sits there
+  let y=Math.round(L.h/2);
+  while(y<L.h-10&&Object.values(L.f).some(f=>f.on&&Math.abs(f.y-y)<6)) y+=10;
+  L.f[k]={kind,text:kind==='text'?'טקסט חדש':'',on:true,x:Math.round(L.w)/2,y,size:18,bold:false,align:'center',
+          w:Math.round(Math.min(200,L.w*0.7)),font:'Heebo',color:'#000000'};
+  L.order.push(k); SEL=k; save();
+  document.getElementById('ft').innerHTML=''; draw();
+  toast('השדה נוסף באמצע הדף — גרור אותו למקום');
+}
+function delField(k){
+  if(!L.f[k]) return;
+  if(!confirm(`להסיר את השדה "${fieldLabel(k)}" מהתעודה?`)) return;
+  L.order=L.order.filter(x=>x!==k); delete L.f[k]; if(SEL===k) SEL=null;
+  save(); document.getElementById('ft').innerHTML=''; draw();
+}
+function setText(k,v){ if(!L.f[k]) return; L.f[k].text=v; save(); draw(); }
 let _drag=null;
 function startDrag(e){
   const k=e.currentTarget.dataset.k; SEL=k;
@@ -496,10 +633,12 @@ window.addEventListener('resize',()=>draw());
 
 function renderFieldTable(){
   const tb=document.getElementById('ft');
-  if(tb.contains(document.activeElement)){ FIELDS.forEach(({k})=>syncRow(k)); return; }   // don't steal focus while typing
-  tb.innerHTML=FIELDS.map(({k,label})=>{ const f=L.f[k]; return `<tr data-k="${k}" class="${SEL===k?'sel':''}" onclick="SEL='${k}';document.querySelectorAll('#ft tr').forEach(t=>t.classList.toggle('sel',t.dataset.k==='${k}'))">
-    <td><input type="checkbox" ${f.on?'checked':''} onchange="setF('${k}','on',this.checked)"></td>
-    <td style="font-weight:700;white-space:nowrap">${label}</td>
+  if(tb.contains(document.activeElement)){ L.order.forEach(k=>syncRow(k)); return; }   // don't steal focus while typing
+  tb.innerHTML=L.order.map(k=>{ const f=L.f[k]; if(!f) return ''; return `<tr data-k="${k}" class="${SEL===k?'sel':''}" onclick="SEL='${k}';document.querySelectorAll('#ft tr').forEach(t=>t.classList.toggle('sel',t.dataset.k==='${k}'))">
+    <td><input type="checkbox" title="מוצג" ${f.on?'checked':''} onchange="setF('${k}','on',this.checked)"></td>
+    <td style="font-weight:700;white-space:nowrap">${f.kind==='text'
+      ?`<input class="fc txt" value="${esc(f.text||'')}" placeholder="הקלד טקסט" oninput="setText('${k}',this.value)">`
+      :fieldLabel(k)}</td>
     <td><input type="number" step="0.5" class="fc" data-p="x" value="${f.x}" onchange="setF('${k}','x',+this.value)"></td>
     <td><input type="number" step="0.5" class="fc" data-p="y" value="${f.y}" onchange="setF('${k}','y',+this.value)"></td>
     <td><input type="number" step="1" min="6" max="120" class="fc" data-p="size" value="${f.size}" onchange="setF('${k}','size',+this.value)"></td>
@@ -508,6 +647,7 @@ function renderFieldTable(){
     <td><input type="number" step="1" min="10" class="fc" data-p="w" value="${f.w}" onchange="setF('${k}','w',+this.value)"></td>
     <td><select class="fc" onchange="setF('${k}','font',this.value)">${FONTS.map(n=>`<option${f.font===n?' selected':''} style="font-family:'${n}'">${n}</option>`).join('')}</select></td>
     <td><input type="color" value="${f.color||'#000000'}" onchange="setF('${k}','color',this.value)" style="width:34px;height:26px;border:none;background:none"></td>
+    <td><button class="del" onclick="event.stopPropagation();delField('${k}')" title="הסר את השדה מהתעודה">🗑</button></td>
   </tr>`; }).join('');
 }
 function syncRow(k){
@@ -544,15 +684,24 @@ function applyPageSize(){ document.getElementById('page-size').textContent=`@pag
 // ═════════ background picture of the pre-printed sheet ═════════
 let _bgUrl=null;
 async function loadBg(){
-  try{ const r=await MediaStore.get('cert_bg'); if(r&&r.blob){ _bgUrl=URL.createObjectURL(r.blob); } }catch(e){}
+  let blob=null;
+  try{ const r=await MediaCloud.get('cert_bg'); if(r&&r.blob) blob=r.blob; }catch(e){}
+  if(!blob){ try{ const r=await MediaStore.get('cert_bg'); if(r&&r.blob){ blob=r.blob; MediaCloud.upload('cert_bg',blob,{name:'sheet',type:blob.type}).catch(()=>{}); } }catch(e){} }
+  if(blob){ if(_bgUrl) URL.revokeObjectURL(_bgUrl); _bgUrl=URL.createObjectURL(blob); }
 }
 async function setBg(inp){
   const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
-  try{ await MediaStore.put('cert_bg',f,{name:f.name}); }catch(e){ toast('⚠ לא נשמר במחשב'); }
+  try{ await MediaStore.put('cert_bg',f,{name:f.name}); }catch(e){}
   if(_bgUrl) URL.revokeObjectURL(_bgUrl);
-  _bgUrl=URL.createObjectURL(f); draw(); toast('✓ התמונה נטענה — היא לתצוגה בלבד');
+  _bgUrl=URL.createObjectURL(f); draw(); toast('⏳ התמונה נטענה — שומר בענן…');
+  try{ await MediaCloud.upload('cert_bg',f,{name:f.name,type:f.type}); toast('✓ התמונה שמורה לכל המחשבים (לתצוגה בלבד)'); }
+  catch(e){ toast('⚠ התמונה נשמרה רק במחשב הזה'); }
 }
-async function clearBg(){ try{ await MediaStore.del('cert_bg'); }catch(e){} if(_bgUrl) URL.revokeObjectURL(_bgUrl); _bgUrl=null; draw(); }
+async function clearBg(){
+  try{ await MediaStore.del('cert_bg'); }catch(e){}
+  try{ await MediaCloud.remove('cert_bg'); }catch(e){}
+  if(_bgUrl) URL.revokeObjectURL(_bgUrl); _bgUrl=null; draw();
+}
 
 // ═════════ printing ═════════
 async function fontsReady(){
@@ -591,7 +740,7 @@ function exportLayout(){
 function importLayout(inp){
   const f=inp.files&&inp.files[0]; inp.value=''; if(!f) return;
   const rd=new FileReader();
-  rd.onload=()=>{ try{ const s=JSON.parse(rd.result); if(!s||!s.f) throw 0; localStorage.setItem(LKEY,JSON.stringify(s)); L=loadLayout(); syncInputs(); applyPageSize(); draw(); toast('✓ ההגדרות נטענו'); }catch(e){ toast('⚠ קובץ לא תקין'); } };
+  rd.onload=()=>{ try{ const s=JSON.parse(rd.result); if(!s||!s.f) throw 0; L=normLayout(s); save(); syncInputs(); applyPageSize(); draw(); toast('✓ ההגדרות נטענו'); }catch(e){ toast('⚠ קובץ לא תקין'); } };
   rd.readAsText(f);
 }
 function resetLayout(){ if(!confirm('לאפס את כל המיקומים וההגדרות?')) return; L=defLayout(); save(); syncInputs(); applyPageSize(); draw(); }
@@ -612,6 +761,8 @@ function syncInputs(){
 
 (async function(){
   syncInputs(); applyPageSize();
+  draw();
+  await pullLayout();
   await loadBg();
   draw();
   try{ await document.fonts.ready; }catch(e){}
