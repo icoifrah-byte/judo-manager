@@ -163,6 +163,7 @@ body.fullscreen #offline-fullscreen-badge.show{display:none!important;}
   <button class="ctrl-btn" onclick="resetMatch()" title="אפס קרב">⟳</button>
   <button class="ctrl-btn" id="swap-btn" onclick="swapSides()">⇅ החלף צדדים</button>
   <button class="ctrl-btn" onclick="openDelay()">⏭ דחה</button>
+  <button class="ctrl-btn" onclick="openWithdraw()" title="מתחרה פרש או נפצע — מדווח למנהל ועובר לקרב הבא" style="color:#ff8a8a;border-color:rgba(255,120,120,.45)">🚑 פרש/נפצע</button>
   <button class="ctrl-btn" id="offline-btn" onclick="toggleOffline()">◌ אופליין</button>
   <span id="offline-badge" style="display:none;font-size:10px;font-weight:700;padding:3px 10px;border-radius:4px;background:rgba(155,89,182,.2);color:#b07fda;border:1px solid rgba(155,89,182,.4);">◌ לא נרשם</span>
   <button class="ctrl-btn" onclick="openChangeDuration()">⏱ זמן</button>
@@ -267,6 +268,34 @@ body.fullscreen #offline-fullscreen-badge.show{display:none!important;}
     <button class="ov-btn" onclick="resetMatch()">קרב חדש</button>
   </div>
 </div>
+
+<!-- WITHDRAW / INJURY MODAL -->
+<div class="side-ov h" id="wd-ov">
+  <div class="side-md" dir="rtl">
+    <div class="side-mh"><div class="side-mt">🚑 פרישה / פציעה</div><button class="side-btn side-btn-s" onclick="closeWithdraw()">✕</button></div>
+    <div class="side-mb">
+      <div style="font-size:12px;color:#8a8fa0;margin-bottom:10px;line-height:1.6">הקרב <b style="color:#e8e8e8">לא</b> נגמר בניצחון. הוא יוצא מהתור, מנהל התחרות מקבל התראה בעץ התחרות ובניהול הקרבות ויסדר את העץ — ואתה עובר לקרב הבא.</div>
+      <div class="side-fg"><label>מי?</label>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="side-btn side-btn-s wd-who" id="wd-blue" onclick="wdPick('blue')" style="flex:1;padding:10px;border-color:#4a90ff"></button>
+          <button type="button" class="side-btn side-btn-s wd-who" id="wd-white" onclick="wdPick('white')" style="flex:1;padding:10px"></button>
+        </div>
+      </div>
+      <div class="side-fg"><label>מה קרה?</label>
+        <div style="display:flex;gap:8px">
+          <button type="button" class="side-btn side-btn-s wd-why" id="wd-injury" onclick="wdWhy('injury')" style="flex:1">🤕 נפצע</button>
+          <button type="button" class="side-btn side-btn-s wd-why" id="wd-withdraw" onclick="wdWhy('withdraw')" style="flex:1">🏳 פרש</button>
+        </div>
+      </div>
+      <div class="side-fg"><label>הערה (לא חובה)</label><input type="text" class="side-fc" id="wd-note" placeholder="למשל: כאב בכתף, יבדוק עוד 10 דקות"></div>
+    </div>
+    <div class="side-mf">
+      <button class="side-btn side-btn-s" onclick="closeWithdraw()">ביטול</button>
+      <button class="side-btn side-btn-p" id="wd-go" onclick="confirmWithdraw()" disabled>רשום ועבור לקרב הבא ›</button>
+    </div>
+  </div>
+</div>
+<style>.wd-who.on,.wd-why.on{background:#e8c84a!important;color:#111!important;border-color:#e8c84a!important;font-weight:800}</style>
 
 <!-- DELAY MODAL -->
 <div class="side-ov h" id="delay-ov">
@@ -380,27 +409,16 @@ async function declareWinner(side,reason){ if(reason==='Ippon'||reason==='Waza-a
   const matchId=p.get('matchid');
   const tatamiId=p.get('tatami');
   if(matchId&&typeof DB!=='undefined'){
-    try{
-      // Determine winner_id from side and URL params
-      const _winnerId = side==='blue' ? p.get('blueid') : p.get('whiteid');
-      const _loserId  = side==='blue' ? p.get('whiteid') : p.get('blueid');
-      await DB.updateMatch(matchId,{
-        status:'done',
-        winner_id: _winnerId||null,
-        win_reason:reason,
-        score:SC,
-        is_offline:isOffline,
-        ended_at: new Date().toISOString(),
-      });
-      // Propagate winner/loser to next matches
-      const bNameEl = document.getElementById('r-bname')||document.getElementById('blue-name');
-      const wNameEl = document.getElementById('r-wname')||document.getElementById('white-name');
-      // Get competitor IDs from URL params (set when match loaded)
-      // Use same winner/loser IDs as saved above
-      if(_winnerId||_loserId){
-        await propagateWinner(matchId, _winnerId, _loserId);
-      }
-    }catch(e){console.error('save result:',e);}
+    // The result is kept on this computer until the database confirms it (ResultOutbox in db.js):
+    // a dropped connection now means "sent a bit later", never "lost". A red bar shows until then.
+    const _winnerId = side==='blue' ? p.get('blueid') : p.get('whiteid');
+    const _loserId  = side==='blue' ? p.get('whiteid') : p.get('blueid');
+    const _saved = await ResultOutbox.add({
+      kind:'result', matchId, winnerId:_winnerId||null, loserId:_loserId||null,
+      label:(p.get('blue')||'')+' – '+(p.get('white')||''),
+      patch:{ status:'done', winner_id:_winnerId||null, win_reason:reason, score:SC, is_offline:isOffline, ended_at:new Date().toISOString() },
+    });
+    if(!_saved) showToast('⚠ אין חיבור — התוצאה שמורה במחשב ותישלח אוטומטית');
   }
 
   // Show the permanent "next match" button on the overlay
@@ -422,12 +440,17 @@ function goNextFromOverlay(){
 // excluding the match we're about to load. Used for the rest clock.
 function lastEndedFor(cats, playerId, exceptMatchId){
   if(!playerId) return '';
+  // the same child can be in two categories (same name + club) — rest counts across both
+  let me=null; (cats||[]).some(c=>(me=(c.competitors||[]).find(x=>x.id===playerId)));
+  const key=me?MatBusy.key(me):null;
   let latest=0;
   (cats||[]).forEach(cat=>{
+    const ids=new Set([playerId]);
+    if(key) (cat.competitors||[]).forEach(x=>{ if(MatBusy.key(x)===key) ids.add(x.id); });
     (cat.matches||[]).forEach(m=>{
       if(m.id===exceptMatchId) return;
       if(m.status!=='done'||!m.ended_at) return;
-      if(m.blue_id!==playerId && m.white_id!==playerId) return;
+      if(!ids.has(m.blue_id) && !ids.has(m.white_id)) return;
       const t=new Date(m.ended_at).getTime();
       if(t>latest) latest=t;
     });
@@ -447,15 +470,15 @@ function stopWaitingForMatches(){
   clearTimeout(_waitTimer); _waitTimer=null;
   const b=document.getElementById('wait-badge'); if(b) b.remove();
 }
-function waitForMatches(tatamiId, skipMatchId, silent){
-  if(!silent) showToast('✓ כל הקרבות במזרן הסתיימו — ממתין לקרבות חדשים');
+function waitForMatches(tatamiId, skipMatchId, silent, why){
+  if(!silent) showToast(why||'✓ כל הקרבות במזרן הסתיימו — ממתין לקרבות חדשים');
   let b=document.getElementById('wait-badge');
   if(!b){
     b=document.createElement('div'); b.id='wait-badge';
     b.style.cssText='position:fixed;top:8px;left:50%;transform:translateX(-50%);z-index:960;background:rgba(17,19,24,.92);border:1px solid #2a2f40;border-radius:8px;padding:6px 14px;font:600 13px Heebo,sans-serif;color:#e8c84a;pointer-events:none;white-space:nowrap';
     document.body.appendChild(b);
   }
-  b.textContent='⏳ ממתין לקרבות חדשים במזרן '+tatamiId+' — ייטען אוטומטית';
+  b.textContent=why ? why+' — ייטען אוטומטית' : '⏳ ממתין לקרבות חדשים במזרן '+tatamiId+' — ייטען אוטומטית';
   clearTimeout(_waitTimer);
   _waitTimer=setTimeout(()=>{
     if(_matchInProgress()) return stopWaitingForMatches();   // the referee started something else — don't jump away
@@ -471,7 +494,9 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
     // A champion-of-champions tournament that was waiting for its categories starts the moment
     // the last of them has finished — so its matches can be picked up right here.
     try{ if(typeof ChampAuto!=='undefined') await ChampAuto.run(compId); }catch(e){}
-    const cats=await DB.getCategories(compId);
+    // results still waiting to be sent go first; whatever is still unsent is treated as saved here
+    try{ await Promise.race([ResultOutbox.flush(), new Promise(r=>setTimeout(r,4000))]); }catch(e){}
+    const cats=ResultOutbox.overlay(await DB.getCategories(compId));
     // A match's mat is its OWN tatami_id (set when a match is moved to another mat in the
     // control screen), falling back to its category's mat — the same rule the control screen uses.
     const T=Number(tatamiId);
@@ -493,6 +518,8 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       catch(e){ console.warn('release stuck live:',e); }
     }
 
+    // Matches skipped because a fighter was busy in another category (MatDefer, db.js)
+    let _blocked=new Set();
     // For a category, get its next "block" of matches to run
     // League: always 1 match at a time
     // Knockout: all matches of the current stage together
@@ -507,7 +534,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       if(isLeague){
         // League: one pending match at a time
         const next = allMatches
-          .filter(m=>m.status==='pending'&&m.blue_id&&m.white_id&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat))
+          .filter(m=>m.status==='pending'&&m.blue_id&&m.white_id&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat)&&!_blocked.has(String(m.id)))
           .sort((a,b)=>(a.order_in_tatami??9999)-(b.order_in_tatami??9999)||(a.match_num||0)-(b.match_num||0));
         return next.length ? [next[0]] : [];
       }
@@ -516,7 +543,7 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       const hasDone = allMatches.some(m=>m.status==='done'&&m.win_reason!=='bye');
       const _isOffline = cat.method==='offline';
       const pending = allMatches
-        .filter(m=>m.status==='pending'&&(_isOffline?(m.blue_id||m.white_id||true):(m.blue_id&&m.white_id))&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat))
+        .filter(m=>m.status==='pending'&&(_isOffline?(m.blue_id||m.white_id||true):(m.blue_id&&m.white_id))&&m.win_reason!=='bye'&&m.id!==skipMatchId&&onMat(m,cat)&&!_blocked.has(String(m.id)))
         .sort((a,b)=>(a.order_in_tatami??9999)-(b.order_in_tatami??9999)||(a.match_num||0)-(b.match_num||0));
       
       if(!pending.length) return [];
@@ -535,6 +562,17 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       // Return ALL matches of this stage
       return eligible.filter(m=>m.stage===currentStage);
     }
+
+    const _def=MatDefer.load(compId,T);
+    const _pendingHere=id=>{
+      for(const c of tatamiCats){
+        const m=(c.matches||[]).find(x=>String(x.id)===String(id));
+        if(m) return (m.status==='pending'&&m.blue_id&&m.white_id&&onMat(m,c)) ? {m,cat:c} : null;
+      }
+      return null;
+    };
+    Object.keys(_def).forEach(id=>{ if(!_pendingHere(id)) delete _def[id]; });   // played / moved / deleted meanwhile
+    _blocked=new Set(Object.keys(_def));
 
     // Find current category index
     let currentCatIdx=-1;
@@ -566,23 +604,56 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
       // League: always move to next category (currentBlockIdx stays -1)
     }
 
-    let next=null, nextCat=null;
-
-    if(currentBlockIdx===0 && currentCatIdx>=0){
-      // Continue in same category (same stage, more matches)
-      const block=getNextBlock(tatamiCats[currentCatIdx]);
-      if(block.length){ next=block[0]; nextCat=tatamiCats[currentCatIdx]; }
+    function _pickNormal(){
+      let next=null, nextCat=null;
+      if(currentBlockIdx===0 && currentCatIdx>=0){
+        // Continue in same category (same stage, more matches)
+        const block=getNextBlock(tatamiCats[currentCatIdx]);
+        if(block.length){ next=block[0]; nextCat=tatamiCats[currentCatIdx]; }
+      }
+      if(!next){
+        // Move to next category (round-robin)
+        const startIdx = currentCatIdx>=0 ? currentCatIdx+1 : 0;
+        for(let i=0;i<tatamiCats.length;i++){
+          const idx=(startIdx+i)%tatamiCats.length;
+          const block=getNextBlock(tatamiCats[idx]);
+          if(block.length){ next=block[0]; nextCat=tatamiCats[idx]; break; }
+        }
+      }
+      return {next,nextCat};
     }
 
+    let next=null, nextCat=null;
+    const _skippedNow=[];
+    const _byAge=()=>Object.keys(_def).sort((a,b)=>(_def[a].at||0)-(_def[b].at||0));
+    // 1) a skipped match whose turn came back (3 matches later), if its fighters are free now
+    for(const id of _byAge()){
+      if((_def[id].n||0)<MatDefer.AFTER) continue;
+      const f=_pendingHere(id); if(!f) continue;
+      const busy=MatBusy.check(cats,f.m,f.cat);
+      if(!busy){ next=f.m; nextCat=f.cat; break; }
+      _def[id].why=busy.text;
+    }
+    // 2) the normal order — a fighter who is busy in another category is skipped for now
+    for(let g=0; !next && g<80; g++){
+      const r=_pickNormal(); if(!r.next) break;
+      const busy=MatBusy.check(cats,r.next,r.nextCat);
+      if(!busy){ next=r.next; nextCat=r.nextCat; break; }
+      _def[r.next.id]={n:0,why:busy.text,at:Date.now()};
+      _blocked.add(String(r.next.id)); _skippedNow.push(busy.text);
+    }
+    // 3) only skipped matches are left: rather than stand idle, take one whose fighters are free
     if(!next){
-      // Move to next category (round-robin)
-      const startIdx = currentCatIdx>=0 ? currentCatIdx+1 : 0;
-      for(let i=0;i<tatamiCats.length;i++){
-        const idx=(startIdx+i)%tatamiCats.length;
-        const block=getNextBlock(tatamiCats[idx]);
-        if(block.length){ next=block[0]; nextCat=tatamiCats[idx]; break; }
+      for(const id of _byAge()){
+        const f=_pendingHere(id); if(!f) continue;
+        const busy=MatBusy.check(cats,f.m,f.cat);
+        if(!busy){ next=f.m; nextCat=f.cat; break; }
+        _def[id].why=busy.text;
       }
     }
+    if(next){ delete _def[next.id]; Object.keys(_def).forEach(id=>{ _def[id].n=(_def[id].n||0)+1; }); }
+    MatDefer.save(compId,T,_def);
+    const _note=_skippedNow.length ? '⏭ '+_skippedNow[0]+' — הקרב שלו נדחה ויחזור אחרי '+MatDefer.AFTER+' קרבות' : '';
 
     if(next&&nextCat){
       const comps=nextCat.competitors||[];
@@ -602,9 +673,11 @@ async function loadNextMatch(tatamiId, skipMatchId=null, silent=false){
         wrest:String(lastEndedFor(cats, next.white_id, next.id)||''),
       });
       stopWaitingForMatches();
+      if(_note) try{ sessionStorage.setItem('judo_ref_note',_note); }catch(e){}
       location.href=target+'?'+params.toString();
     }else{
-      waitForMatches(tatamiId, skipMatchId, silent);
+      const _why=Object.values(_def).map(d=>d.why).filter(Boolean);
+      waitForMatches(tatamiId, skipMatchId, silent, _why.length ? '⏳ ממתין — '+_why[0]+(_why.length>1?` (ועוד ${_why.length-1})`:'') : '');
     }
   }catch(e){
     console.error('loadNextMatch:',e);
@@ -773,6 +846,7 @@ async function correctResult(){
   const p=new URLSearchParams(location.search);
   const matchId=p.get('matchid');
   if(matchId && typeof DB!=='undefined'){
+    try{ ResultOutbox.drop(matchId); }catch(e){}
     try{ await DB.updateMatch(matchId,{status:'live', winner_id:null, win_reason:null, ended_at:null}); }
     catch(e){ console.warn('reopen:',e); }
   }
@@ -996,7 +1070,7 @@ const _SUPA='https://gsejqwqoreufotqeuzdf.supabase.co';
 const _KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzZWpxd3FvcmV1Zm90cWV1emRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4MjkzOTcsImV4cCI6MjA5MTQwNTM5N30.HEUNqkCxdOIZDg04P4OZnOuw2QswajJPB4MDTpTjbwQ';
 const _H={'apikey':_KEY,'Authorization':`Bearer ${_KEY}`,'Content-Type':'application/json'};
 
-async function supaFetch(path, method='GET', body=null){
+async function supaFetch(path, method='GET', body=null, strict=false){
   const _headers = (method!=='GET' && window.JUDO_WRITE_SECRET)
     ? {..._H, 'x-write-secret': window.JUDO_WRITE_SECRET}
     : _H;
@@ -1004,15 +1078,16 @@ async function supaFetch(path, method='GET', body=null){
     method, headers:_headers, body:body?JSON.stringify(body):undefined
   });
   const txt=await res.text();
+  if(strict && !res.ok) throw new Error(`Supabase ${method} ${res.status}`);
   return txt?JSON.parse(txt):null;
 }
 
 // After match done — propagate winner/loser to next matches
 // Also auto-processes BYE if next match has only one player
-async function propagateWinner(matchId, winnerId, loserId){
+async function propagateWinner(matchId, winnerId, loserId, strict=false){
   if(!matchId) return;
   try{
-    const rows=await supaFetch(`matches?id=eq.${matchId}&select=w_to_match,w_to_side,l_to_match,l_to_side,category_id,stage`);
+    const rows=await supaFetch(`matches?id=eq.${matchId}&select=w_to_match,w_to_side,l_to_match,l_to_side,category_id,stage`,'GET',null,strict);
     const m=rows?.[0];
     if(!m) return;
     const catId=m.category_id;
@@ -1021,14 +1096,14 @@ async function propagateWinner(matchId, winnerId, loserId){
     // Propagate winner to next match
     if(m.w_to_match&&winnerId){
       const field=m.w_to_side==='blue'?'blue_id':'white_id';
-      await supaFetch(`matches?category_id=eq.${catId}&match_num=eq.${m.w_to_match}`,'PATCH',{[field]:winnerId});
+      await supaFetch(`matches?category_id=eq.${catId}&match_num=eq.${m.w_to_match}`,'PATCH',{[field]:winnerId},strict);
       // Check if next match is now a BYE (has one player, other is null)
       await autoProcessBye(catId, m.w_to_match);
     }
     // Propagate loser to consolation
     if(m.l_to_match&&loserId){
       const lField=m.l_to_side==='blue'?'blue_id':'white_id';
-      await supaFetch(`matches?category_id=eq.${catId}&match_num=eq.${m.l_to_match}`,'PATCH',{[lField]:loserId});
+      await supaFetch(`matches?category_id=eq.${catId}&match_num=eq.${m.l_to_match}`,'PATCH',{[lField]:loserId},strict);
     }
     
     // After propagation: check if ALL matches in current W stage are done
@@ -1048,7 +1123,7 @@ async function propagateWinner(matchId, winnerId, loserId){
         }
       }
     }catch(e){console.warn('bye check:',e);}
-  }catch(e){console.error('propagate:',e);}
+  }catch(e){console.error('propagate:',e); if(strict) throw e;}
 }
 
 // Check if a consolation match has only one player and auto-process as BYE
@@ -1424,6 +1499,59 @@ function hideRest(side){ const el=document.getElementById(side+'-rest'); if(el) 
     if(fn){ e.preventDefault(); fn(); }
   });
 })();
+
+
+// ════ WITHDRAW / INJURY ════
+// Not a win for the opponent: the match leaves the queue as 'suspended' with susp.type='withdraw',
+// the manager sees it under "שינויים בקרבות" (control + tree) and rearranges the tree.
+let _wdSide=null, _wdWhy=null;
+function openWithdraw(){
+  const p=new URLSearchParams(location.search);
+  if(!p.get('matchid')){ showToast('⚠ אין קרב מהתחרות על המזרן'); return; }
+  _wdSide=null; _wdWhy=null;
+  document.getElementById('wd-blue').textContent='🔵 '+(p.get('blue')||'כחול');
+  document.getElementById('wd-white').textContent='⚪ '+(p.get('white')||'לבן');
+  document.querySelectorAll('.wd-who,.wd-why').forEach(b=>b.classList.remove('on'));
+  document.getElementById('wd-note').value='';
+  document.getElementById('wd-go').disabled=true;
+  document.getElementById('wd-ov').classList.remove('h');
+}
+function closeWithdraw(){ document.getElementById('wd-ov').classList.add('h'); }
+function wdRefresh(){
+  document.getElementById('wd-blue').classList.toggle('on',_wdSide==='blue');
+  document.getElementById('wd-white').classList.toggle('on',_wdSide==='white');
+  document.getElementById('wd-injury').classList.toggle('on',_wdWhy==='injury');
+  document.getElementById('wd-withdraw').classList.toggle('on',_wdWhy==='withdraw');
+  document.getElementById('wd-go').disabled=!(_wdSide&&_wdWhy);
+}
+function wdPick(s){ _wdSide=s; wdRefresh(); }
+function wdWhy(w){ _wdWhy=w; wdRefresh(); }
+async function confirmWithdraw(){
+  if(!_wdSide||!_wdWhy) return;
+  const p=new URLSearchParams(location.search);
+  const matchId=p.get('matchid'), tatamiId=p.get('tatami');
+  if(!matchId) return;
+  try{ pauseMain(); stopOsaeInterval(); }catch(e){}
+  const me=_wdSide==='blue'?'blue':'white', other=_wdSide==='blue'?'white':'blue';
+  const info={
+    type:'withdraw', side:_wdSide, reason:_wdWhy,
+    comp_id:p.get(me+'id')||null, name:p.get(me)||'', club:p.get(me==='blue'?'bclub':'wclub')||'',
+    opponent:p.get(other)||'', note:(document.getElementById('wd-note').value||'').trim(),
+    tatami:tatamiId?Number(tatamiId):null, stage:p.get('stage')||'', at:new Date().toISOString(), score:SC,
+  };
+  document.getElementById('wd-go').disabled=true;
+  const saved=await ResultOutbox.add({ kind:'withdraw', matchId, label:info.name+' — '+(_wdWhy==='injury'?'נפצע':'פרש'),
+    patch:{ status:'suspended', susp:info } });
+  closeWithdraw();
+  showToast(saved ? '🚑 נרשם — מנהל התחרות קיבל התראה. עובר לקרב הבא…' : '🚑 נשמר במחשב ויישלח כשהחיבור יחזור — עובר לקרב הבא…');
+  status='done';
+  if(tatamiId) setTimeout(()=>loadNextMatch(tatamiId, matchId), 900);
+}
+
+// results / withdrawals waiting to be sent resume here after every page load
+try{ ResultOutbox.init({ propagate:(mid,w,l)=>propagateWinner(mid,w,l,true) }); }catch(e){ console.warn('outbox:',e); }
+// message carried over from the previous screen (e.g. a match that was skipped)
+setTimeout(()=>{ try{ const n=sessionStorage.getItem('judo_ref_note'); if(n){ sessionStorage.removeItem('judo_ref_note'); showToast(n); } }catch(e){} },600);
 
 function showToast(msg){
   const t=document.createElement('div');
