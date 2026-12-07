@@ -121,6 +121,17 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
 .tie-f{padding:8px 10px;font-size:10px;color:var(--text2);text-align:center;line-height:1.5;}
 .tie-f b{color:#ff8a5c;}
 .btn-del{background:rgba(232,74,74,.12);color:var(--red);border:1px solid rgba(232,74,74,.3);}
+/* injuries / withdrawals ("שינויים בקרבות") */
+#wd-bar{display:none;padding:7px 18px;background:#3a1216;border-bottom:2px solid #ff5a5a;font-size:12px;color:#ffd0d0;flex-shrink:0;}
+#wd-bar.show{display:block;}
+#wd-bar .wd-t{font-weight:900;color:#ff8a8a;font-size:13px;margin-left:8px;}
+#wd-bar .wd-i{display:inline-flex;align-items:center;gap:6px;margin:3px 0 3px 14px;background:rgba(0,0,0,.3);border-radius:6px;padding:3px 8px;}
+#wd-bar button{background:#1e2130;border:1px solid #3a3f52;color:var(--text);border-radius:5px;font-size:11px;padding:2px 8px;cursor:pointer;font-family:inherit;}
+#wd-bar button:hover{border-color:var(--accent);}
+#wd-bar .wd-help{display:block;font-size:10px;color:#e7b8b8;margin-top:2px;}
+.mu.wdm{outline:2px solid #ff5a5a;outline-offset:2px;border-radius:6px;animation:wdBlink 1.4s ease-in-out infinite;}
+@keyframes wdBlink{0%,100%{outline-color:#ff5a5a;}50%{outline-color:rgba(255,90,90,.25);}}
+.plbl.wdl{color:#ff8a8a;font-weight:800;}
 /* new category modal */
 .nc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:4px;}
 @media(max-width:720px){.nc-grid{grid-template-columns:1fr;}}
@@ -174,6 +185,7 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
   </div>
 </div>
 <div class="tabs" id="tabs"></div>
+<div id="wd-bar" dir="rtl"></div>
 <div id="tie-bar" dir="rtl">⚖ תיקו בליגה בקטגוריה הזו — צריך לבחור מקומות ידנית בלוח התוצאות מימין. עד שתבחר, אין לה מדליות.</div>
 <div style="display:flex;flex:1;overflow:hidden;min-height:0;">
   <div class="ws" id="ws" style="flex:1;overflow:auto;position:relative;">
@@ -1051,7 +1063,7 @@ function card(m,br){
   const done=m.status==='done';
 
   const div=document.createElement('div');
-  div.className='mu';
+  div.className='mu'+(m.wd?' wdm':'');
   div.style.cssText=`left:${m.x}px;top:${m.y}px;width:${SW}px;cursor:pointer;`;
 
   div.innerHTML=`
@@ -1067,6 +1079,7 @@ function card(m,br){
       <div class="abt" onclick="event.stopPropagation();oS(${m.id})">⏸</div>
     </div>
     ${m.susp?'<div class="sdot">⏸</div>':''}
+    ${m.wd?`<div class="plbl wdl">🚑 ${ncEsc(m.wd.name||'')} ${m.wd.reason==='injury'?'נפצע':'פרש'}</div>`:''}
   `;
   div.addEventListener('click',()=>oE(m.id));
 
@@ -1698,6 +1711,40 @@ async function ncCreate(){
   }
 }
 
+
+// ════ שינויים בקרבות — injuries / withdrawals reported by the referee screens ════
+function wdList(cats){
+  const out=[];
+  (cats||[]).forEach(c=>(c.matches||[]).forEach(m=>{
+    if(m.status==='suspended'&&m.susp&&m.susp.type==='withdraw') out.push({id:m.id,catId:c.id,cat:c.name,num:m.match_num,mat:Number(m.tatami_id)||Number(c.tatami_id)||1,susp:m.susp});
+  }));
+  return out;
+}
+function renderWdBar(cats){
+  const bar=document.getElementById('wd-bar'); if(!bar) return;
+  const L=wdList(cats);
+  bar.classList.toggle('show',L.length>0);
+  if(!L.length){ bar.innerHTML=''; return; }
+  bar.innerHTML=`<span class="wd-t">🚑 שינויים בקרבות (${L.length})</span>`+L.map(w=>`<span class="wd-i">
+      <b>${ncEsc(w.susp.name)}</b> ${w.susp.reason==='injury'?'נפצע':'פרש'} · ${ncEsc(w.cat)} · קרב #${w.num} · מזרן ${w.mat}${w.susp.note?` · "${ncEsc(w.susp.note)}"`:''}
+      <button onclick="wdOpen('${w.catId}')">פתח</button><button onclick="wdBack('${w.id}')">↩ החזר לתור</button></span>`).join('')+
+    `<span class="wd-help">אף אחד לא קיבל ניצחון. לסידור העץ: ✏️ ערוך מתחרים (להוציא או להחליף מתחרה ולבנות מחדש), או לחיצה על הקרב המסומן כדי לקבוע תוצאה.</span>`;
+}
+function wdOpen(catId){
+  const tab=document.querySelector(`.tab[data-cat-id="${catId}"]`);
+  ldCat(catId, tab);
+}
+async function wdBack(matchId){
+  if(!confirm('להחזיר את הקרב לתור? המתחרה ימשיך להתחרות.')) return;
+  const w=wdList(allCategories).find(x=>String(x.id)===String(matchId));
+  const keep=w?{...w.susp,type:'withdraw_returned',returned_at:new Date().toISOString()}:null;   // kept as history (יומן קרבות)
+  try{ await DB.updateMatch(matchId,{status:'pending',susp:keep}); }catch(e){ toast('⚠ לא נשמר — בדוק חיבור'); return; }
+  toast('↩ הקרב חזר לתור');
+  const compId=localStorage.getItem('judo_active_comp');
+  try{ allCategories=await DB.getCategories(compId)||allCategories; }catch(e){}
+  renderWdBar(allCategories);
+  if(_curCatId) reloadCat(_curCatId);
+}
 // ════ LEAGUE TIES: banner over the tree, ⚖ on the category tabs ════
 let _shownTie=false;   // does the open category currently show the "pick places" box
 function brDbMatches(br){
@@ -1725,6 +1772,16 @@ async function refreshTieBadges(fetch){
   if(fetch){ try{ cats=await DB.getCategories(compId)||[]; }catch(e){ return; } }
   const busyUi=[...document.querySelectorAll('.ov')].some(o=>!o.classList.contains('h'))
     || document.getElementById('buildall-ov').style.display==='flex' || dSrc;
+  if(fetch){
+    const sigOf=L=>wdList(L).map(w=>w.id).sort().join(',');
+    const before=sigOf(allCategories), after=sigOf(cats);
+    renderWdBar(cats);
+    if(before!==after){
+      // keep the in-memory copy current so the open tree shows the red mark / loses it
+      (allCategories||[]).forEach(c=>{ const f=cats.find(x=>String(x.id)===String(c.id)); if(f) c.matches=f.matches; });
+      if(!busyUi && _curCatId && cats.some(c=>String(c.id)===String(_curCatId))) reloadCat(_curCatId);
+    }
+  }
   cats.forEach(c=>{
     const tie=catNeedsTieChoice(c);
     if(String(c.id)===String(_curCatId) && CB && String(CB.catDbId)===String(c.id)){
@@ -2220,6 +2277,7 @@ async function init(){
     const want=new URLSearchParams(location.search).get('cat');
     const first=(want&&cats.find(c=>String(c.id)===String(want)))||cats[0];
     const tab=renderTabs(first.id);
+    renderWdBar(cats);
     await uploadLegacyPlaces(cats);
     refreshTieBadges(false);
     ldCat(first.id, tab);
@@ -2352,6 +2410,8 @@ function applyDBResults(br, dbMatches){
     const m=br.matches.find(x=>String(x.id)===String(dbM.match_num));
     if(!m)return;
     m.dbId=dbM.id;
+    // injury / withdrawal reported from the referee screen (no result — the manager decides)
+    m.wd=(dbM.status==='suspended'&&dbM.susp&&dbM.susp.type==='withdraw')?dbM.susp:null;
     
     // Update blue/white from DB
     if(dbM.blue_id){
