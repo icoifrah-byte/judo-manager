@@ -116,6 +116,30 @@ const DB = {
   async updateMatch(id, data) {
     return supa('PATCH', `matches?id=eq.${id}`, data);
   },
+  // Suspended matches of these categories (cheap poll for injury / withdrawal reports)
+  async getSuspendedMatches(categoryIds) {
+    if (!categoryIds || !categoryIds.length) return [];
+    return supa('GET', `matches?category_id=in.(${categoryIds.join(',')})&status=eq.suspended&select=id,category_id,susp`);
+  },
+  // Like updateMatch, but confirms the database really changed the row (a write without
+  // permission changes nothing and reports no error). Throws {gone:true} if the match is gone.
+  async updateMatchChecked(id, data) {
+    const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const t = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
+    let res;
+    try {
+      const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=representation' };
+      if (WRITE_SECRET) headers['x-write-secret'] = WRITE_SECRET;
+      res = await fetch(`${SUPA_URL}/rest/v1/matches?id=eq.${id}`, { method: 'PATCH', headers, body: JSON.stringify(data), signal: ctl ? ctl.signal : undefined });
+    } catch (e) { throw new Error('אין חיבור לשרת'); }
+    finally { if (t) clearTimeout(t); }
+    if (!res.ok) { const txt = await res.text().catch(() => ''); throw new Error(`השמירה נכשלה (${res.status}) ${txt.slice(0, 100)}`); }
+    const rows = await res.json().catch(() => []);
+    if (Array.isArray(rows) && rows.length) return rows[0];
+    const ex = await supa('GET', `matches?id=eq.${id}&select=id`);
+    if (!ex || !ex.length) { const e = new Error('הקרב כבר לא קיים'); e.gone = true; throw e; }
+    throw new Error('אין הרשאת כתיבה — בדוק את קוד הכתיבה');
+  },
   // Delete all matches of a category (used when rebuilding a bracket)
   async deleteMatches(categoryId) {
     return supa('DELETE', `matches?category_id=eq.${categoryId}`);
@@ -367,6 +391,159 @@ const LeaguePlaces = {
   },
 };
 window.LeaguePlaces = LeaguePlaces;
+
+// ══════════════════════════════════════════
+// RESULT OUTBOX — a result (or a withdrawal) is kept on this computer until the database
+// has really stored it. If the internet drops at the moment a match ends nothing is lost:
+// it is re-sent every few seconds, also after the page reloads, and a red bar shows until it
+// went through. Used by the referee screens.
+// ══════════════════════════════════════════
+const ResultOutbox = {
+  KEY: 'judo_outbox_v1',
+  _busy: false, _busySince: 0, _timer: null, _propagate: null, _inited: false,
+  list() { try { return JSON.parse(localStorage.getItem(this.KEY) || '[]') || []; } catch (e) { return []; } },
+  _save(l) { try { localStorage.setItem(this.KEY, JSON.stringify(l)); } catch (e) {} this._render(); },
+  has(matchId) { return this.list().some(i => String(i.matchId) === String(matchId)); },
+  drop(matchId) { this._save(this.list().filter(i => String(i.matchId) !== String(matchId))); },
+  // pending writes painted over freshly loaded categories, so this screen acts as if they were saved
+  overlay(cats) {
+    const l = this.list(); if (!l.length) return cats;
+    (cats || []).forEach(c => (c.matches || []).forEach(m => {
+      l.filter(i => String(i.matchId) === String(m.id)).forEach(i => Object.assign(m, i.patch));
+    }));
+    return cats;
+  },
+  init(opts) {
+    this._propagate = (opts && opts.propagate) || null;
+    if (!this._inited) {
+      this._inited = true;
+      window.addEventListener('online', () => this.flush());
+      window.addEventListener('storage', e => { if (e.key === this.KEY) this._render(); });
+    }
+    this._render();
+    if (this.list().length) this.flush();
+  },
+  // → resolves true when everything is stored, false if something is still waiting (it keeps trying)
+  add(item) {
+    const l = this.list().filter(i => !(String(i.matchId) === String(item.matchId) && i.kind === item.kind));
+    l.push({ ...item, id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), at: Date.now(), tries: 0 });
+    this._save(l);
+    return Promise.race([this.flush(), new Promise(r => setTimeout(() => r(false), 8000))]);
+  },
+  async flush() {
+    if (this._busy && Date.now() - this._busySince < 45000) return !this.list().length;
+    this._busy = true; this._busySince = Date.now(); clearTimeout(this._timer);
+    try {
+      for (let guard = 0; guard < 50; guard++) {
+        const l = this.list(); if (!l.length) break;
+        const it = l[0];
+        try {
+          if (!it.saved) {
+            await DB.updateMatchChecked(it.matchId, it.patch);
+            const l2 = this.list(); const x = l2.find(i => i.id === it.id);
+            if (x) { x.saved = true; this._save(l2); }
+          }
+          if (it.kind === 'result' && (it.winnerId || it.loserId) && this._propagate)
+            await this._propagate(it.matchId, it.winnerId, it.loserId);
+          this._save(this.list().filter(i => i.id !== it.id));
+        } catch (e) {
+          if (e && e.gone) {     // the match no longer exists (category rebuilt/deleted) — nothing to save into
+            this._save(this.list().filter(i => i.id !== it.id));
+            this._note('⚠ הקרב "' + (it.label || '') + '" כבר לא קיים במערכת — התוצאה לא נשמרה');
+            continue;
+          }
+          const l2 = this.list(); const x = l2.find(i => i.id === it.id);
+          if (x) { x.tries = (x.tries || 0) + 1; x.err = String((e && e.message) || e).slice(0, 160); this._save(l2); }
+          break;
+        }
+      }
+    } finally { this._busy = false; }
+    const left = this.list().length;
+    if (left) this._timer = setTimeout(() => this.flush(), 5000);
+    this._render();
+    return !left;
+  },
+  _note(msg) { try { (window.showToast || window.toast || alert)(msg); } catch (e) {} },
+  _render() {
+    if (!this._inited || typeof document === 'undefined' || !document.body) return;
+    const l = this.list();
+    let bar = document.getElementById('outbox-bar');
+    if (!l.length) { if (bar) bar.remove(); return; }
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'outbox-bar'; bar.dir = 'rtl';
+      bar.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b3261e;color:#fff;font:700 15px Heebo,Arial,sans-serif;padding:8px 16px;display:flex;align-items:center;gap:12px;justify-content:center;box-shadow:0 2px 12px rgba(0,0,0,.5);animation:obPulse 1.2s ease-in-out infinite';
+      const st = document.createElement('style');
+      st.textContent = '@keyframes obPulse{0%,100%{background:#b3261e}50%{background:#e0362b}}#outbox-bar button{background:#fff;color:#b3261e;border:none;border-radius:6px;font:700 13px Heebo,Arial,sans-serif;padding:4px 12px;cursor:pointer}#outbox-bar small{font-weight:400;opacity:.85}';
+      document.head.appendChild(st);
+      document.body.appendChild(bar);
+    }
+    const first = l[0];
+    const what = l.length === 1 ? (first.kind === 'withdraw' ? 'הדיווח על פרישה' : 'התוצאה') : `${l.length} עדכונים`;
+    bar.innerHTML = `<span>⚠ ${what} עוד לא נשמר${l.length === 1 && first.kind !== 'withdraw' ? 'ה' : 'ו'} במערכת${first.label ? ' · ' + first.label.replace(/</g, '&lt;') : ''} — נשמר במחשב ונשלח שוב אוטומטית</span>`
+      + (first.err ? `<small>(${first.err.replace(/</g, '&lt;').slice(0, 70)})</small>` : '')
+      + `<button onclick="ResultOutbox.flush()">נסה עכשיו</button>`;
+  },
+};
+window.ResultOutbox = ResultOutbox;
+
+// ══════════════════════════════════════════
+// FIGHTER BUSY ELSEWHERE — the same child (same name + club) can be in two categories.
+// Before a mat calls a match, check the child's other categories: fighting right now (any mat),
+// finished a match there in the last few minutes, or reported injured/withdrawn and waiting for
+// the manager. Such a match is skipped and comes back 3 matches later (MatDefer).
+// ══════════════════════════════════════════
+const MatBusy = {
+  REST_MS: 3 * 60 * 1000,          // just finished elsewhere → give 3 minutes
+  STALE_LIVE_MS: 15 * 60 * 1000,   // a "live" mark older than this is an abandoned screen, not a fight
+  norm(s) { return String(s || '').trim().replace(/\s+/g, ' ').toLowerCase(); },
+  key(c) { return this.norm(c && c.name) + '|' + this.norm(c && c.club); },
+  isWithdraw(m) { return m && m.status === 'suspended' && m.susp && m.susp.type === 'withdraw'; },
+  // → null, or {name, mat, kind:'live'|'rest'|'withdraw', text}
+  check(cats, m, cat) {
+    const comps = (cat && cat.competitors) || [];
+    const people = [m.blue_id, m.white_id].map(id => comps.find(c => c.id === id)).filter(Boolean);
+    if (!people.length) return null;
+    const want = new Map(people.map(p => [this.key(p), p]));
+    const now = Date.now();
+    for (const oc of (cats || [])) {
+      const byId = {}; (oc.competitors || []).forEach(c => { byId[c.id] = c; });
+      for (const om of (oc.matches || [])) {
+        if (om.id === m.id || om.win_reason === 'bye') continue;
+        const withdraw = this.isWithdraw(om);
+        if (!withdraw && oc.id === cat.id) continue;       // inside one category the normal order already rests them
+        let kind = null;
+        if (withdraw) kind = 'withdraw';
+        else if (om.status === 'live') {
+          const st = om.started_at ? new Date(om.started_at).getTime() : now;
+          if (now - st < this.STALE_LIVE_MS) kind = 'live';
+        } else if (om.status === 'done' && om.ended_at && now - new Date(om.ended_at).getTime() < this.REST_MS) kind = 'rest';
+        if (!kind) continue;
+        const ids = withdraw ? [om.susp.comp_id] : [om.blue_id, om.white_id];
+        for (const pid of ids) {
+          const pc = byId[pid]; if (!pc) continue;
+          const p = want.get(this.key(pc)); if (!p) continue;
+          const mat = Number(om.tatami_id) || Number(oc.tatami_id) || 1;
+          const text = kind === 'live' ? `${p.name} בקרב עכשיו במזרן ${mat}`
+            : kind === 'rest' ? `${p.name} סיים קרב לפני רגע במזרן ${mat}`
+            : `${p.name} דווח ${om.susp.reason === 'injury' ? 'כפצוע' : 'כפורש'} — ממתין להחלטת המנהל`;
+          return { name: p.name, mat, kind, text };
+        }
+      }
+    }
+    return null;
+  },
+};
+window.MatBusy = MatBusy;
+
+// Matches skipped on a mat because a fighter was busy: {matchId:{n, why, at}}, n = matches called since.
+// Kept per computer and mat (the referee screen reloads for every match).
+const MatDefer = {
+  AFTER: 3,
+  _k(compId, mat) { return 'judo_defer_' + compId + '_' + mat; },
+  load(compId, mat) { try { return JSON.parse(localStorage.getItem(this._k(compId, mat)) || '{}') || {}; } catch (e) { return {}; } },
+  save(compId, mat, d) { try { localStorage.setItem(this._k(compId, mat), JSON.stringify(d)); } catch (e) {} },
+};
+window.MatDefer = MatDefer;
 
 const DB_COMP_KEY = 'judo_active_comp';
 
