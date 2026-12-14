@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>קרבות הבאים — Judo Manager</title>
+<!-- display screen for the warm-up area: read only, no code needed (like the parents' page) -->
+<script src="db.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#07080c;--surface:#11141c;--surface2:#181c27;--border:#232838;--acc:#e8c84a;--grn:#4ae89a;--txt:#f2f3f7;--txt2:#8a90a8;--blue:#3b7bff;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;}
+body{background:var(--bg);color:var(--txt);font-family:'Heebo',sans-serif;overflow:hidden;cursor:default;}
+header{display:flex;align-items:center;gap:1em;padding:.5em 1.2em;border-bottom:1px solid var(--border);height:3.4em;}
+.logo{font-weight:900;color:var(--acc);letter-spacing:.25em;font-size:1.4em;}
+.ttl{font-weight:900;font-size:1.5em;}
+.comp{color:var(--txt2);font-size:1em;}
+.clock{margin-right:auto;font-weight:800;font-size:1.4em;font-variant-numeric:tabular-nums;}
+#upd{color:var(--txt2);font-size:.75em;}
+#upd.bad{color:#ff8a8a;font-weight:700;}
+main{display:grid;gap:.9em;padding:.9em;height:calc(100% - 3.4em);grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));}
+.mat{background:var(--surface);border:1px solid var(--border);border-radius:.8em;display:flex;flex-direction:column;overflow:hidden;min-height:0;}
+.mat-h{display:flex;align-items:baseline;gap:.6em;padding:.45em .9em;background:var(--surface2);border-bottom:1px solid var(--border);}
+.mat-n{font-weight:900;font-size:1.7em;color:var(--acc);}
+.mat-c{color:var(--txt2);font-size:.85em;margin-right:auto;}
+.list{flex:1;display:flex;flex-direction:column;gap:.5em;padding:.6em;min-height:0;overflow:hidden;}
+.m{border-radius:.6em;background:var(--surface2);border:1px solid var(--border);padding:.45em .7em;display:flex;gap:.6em;align-items:center;}
+.m .no{flex-shrink:0;width:1.7em;height:1.7em;border-radius:50%;background:#262b3b;color:var(--txt2);font-weight:900;display:flex;align-items:center;justify-content:center;font-size:.95em;}
+.m .body{flex:1;min-width:0;}
+.who{display:flex;flex-direction:column;gap:.1em;}
+.side{display:flex;align-items:center;gap:.45em;min-width:0;}
+.chip{flex-shrink:0;width:.75em;height:.75em;border-radius:.2em;}
+.chip.b{background:var(--blue);}
+.chip.w{background:#fff;}
+.nm{font-weight:800;font-size:1.3em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 1 auto;min-width:0;}
+.club{color:var(--txt2);font-size:.8em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:0 100 auto;min-width:0;}   /* the club gives way before the name */
+.meta{color:var(--txt2);font-size:.78em;margin-top:.15em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.lbl{font-size:.72em;font-weight:800;letter-spacing:.05em;margin-bottom:.15em;}
+/* on the mat now */
+.m.now{background:rgba(74,232,154,.08);border-color:var(--grn);}
+.m.now .lbl{color:var(--grn);}
+.m.now .nm{font-size:1.45em;}
+/* next up — get ready */
+.m.ready{border-color:var(--acc);background:rgba(232,200,74,.07);}
+.m.ready .lbl{color:var(--acc);}
+.m.ready .no{background:var(--acc);color:#111;}
+.empty{color:var(--txt2);text-align:center;padding:1.4em .5em;font-size:1em;}
+/* settings: appear when the mouse moves */
+#cfg{position:fixed;bottom:.8em;left:50%;transform:translateX(-50%);background:#0e1118;border:1px solid var(--border);border-radius:.8em;padding:.5em .8em;display:flex;gap:.7em;align-items:center;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:10;flex-wrap:wrap;justify-content:center;max-width:96vw;}
+body.ui #cfg{opacity:1;pointer-events:auto;}
+#cfg select,#cfg button{background:#181c27;border:1px solid var(--border);color:var(--txt);border-radius:.5em;padding:.3em .6em;font:600 14px Heebo,sans-serif;cursor:pointer;}
+#cfg label{display:inline-flex;gap:.3em;align-items:center;cursor:pointer;color:var(--txt2);}
+#cfg label input{accent-color:var(--acc);}
+#hint{position:fixed;top:.6em;left:50%;transform:translateX(-50%);background:var(--acc);color:#111;font:800 14px Heebo,sans-serif;padding:.35em .9em;border-radius:.6em;z-index:11;opacity:0;transition:opacity .3s;pointer-events:none;}
+body.ui:not(.fs) #hint{opacity:.95;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">JUDO</div>
+  <div class="ttl">🥋 קרבות הבאים</div>
+  <div class="comp" id="comp"></div>
+  <div class="clock" id="clock"></div>
+  <div id="upd"></div>
+</header>
+<main id="grid"></main>
+<div id="cfg">
+  <span>הבאים בכל מזרן:</span>
+  <select id="cfg-n" onchange="setN(this.value)"></select>
+  <span id="cfg-mats"></span>
+  <button onclick="goFull()">⛶ מסך מלא</button>
+</div>
+<div id="hint">לחץ על המסך כדי לעבור למסך מלא</div>
+
+<script>
+const qp=new URLSearchParams(location.search);
+const compId=qp.get('comp')||localStorage.getItem('judo_active_comp');
+const CFG_KEY='judo_next_cfg';
+let cfg={n:4,mats:null};                       // mats: null = every mat with matches
+try{ cfg={...cfg,...(JSON.parse(localStorage.getItem(CFG_KEY)||'{}')||{})}; }catch(e){}
+if(qp.get('n')) cfg.n=Math.max(1,Math.min(10,+qp.get('n')||4));
+if(qp.get('mats')) cfg.mats=qp.get('mats').split(',').map(Number).filter(Boolean);
+let CATS=[], COMP=null, MATS=[];
+
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function saveCfg(){ try{ localStorage.setItem(CFG_KEY,JSON.stringify(cfg)); }catch(e){} }
+
+function sideHtml(cat,id,cls){
+  const c=(cat.competitors||[]).find(x=>x.id===id);
+  return `<div class="side"><span class="chip ${cls}"></span><span class="nm">${esc(c?c.name:'?')}</span>${c&&c.club?`<span class="club">· ${esc(c.club)}</span>`:''}</div>`;
+}
+function card(e,i,kind){
+  const m=e.m, cat=e.cat;
+  const lbl=kind==='now'?'● על המזרן עכשיו':kind==='ready'?'מתכוננים':'';
+  return `<div class="m ${kind}">
+    ${kind==='now'?'':`<div class="no">${i}</div>`}
+    <div class="body">
+      ${lbl?`<div class="lbl">${lbl}</div>`:''}
+      <div class="who">${sideHtml(cat,m.blue_id,'b')}${sideHtml(cat,m.white_id,'w')}</div>
+      <div class="meta">${esc(cat.name)}${m.stage?' · '+esc(m.stage):''} · קרב #${m.match_num}</div>
+    </div></div>`;
+}
+
+function render(){
+  const grid=document.getElementById('grid');
+  let mats=MATS;
+  if(cfg.mats&&cfg.mats.length) mats=MATS.filter(t=>cfg.mats.includes(t));
+  if(!mats.length){ grid.style.setProperty('--cols',1); grid.innerHTML='<div class="mat"><div class="empty">אין קרבות במזרנים שנבחרו</div></div>'; fit(1); return; }
+  grid.style.setProperty('--cols',mats.length);
+  grid.innerHTML=mats.map(T=>{
+    const q=MatQueue.predict(CATS,T);
+    const now=q.find(e=>e.now), next=q.filter(e=>!e.now);
+    const shown=next.slice(0,cfg.n);
+    const waiting=!next.length && CATS.some(c=>(c.matches||[]).some(m=>m.status==='pending'&&m.win_reason!=='bye'&&MatQueue.onMat(m,c,T)));
+    let body='';
+    if(now) body+=card(now,0,'now');
+    body+=shown.map((e,i)=>card(e,i+1,i===0?'ready':'')).join('');
+    if(!now&&!shown.length) body=`<div class="empty">${waiting?'⏳ הקרבות הבאים ייקבעו אחרי תוצאות':'אין קרבות ממתינים'}</div>`;
+    return `<section class="mat"><div class="mat-h"><span class="mat-n">מזרן ${T}</span><span class="mat-c">${next.length?`${next.length} קרבות ממתינים`:''}</span></div><div class="list">${body}</div></section>`;
+  }).join('');
+  fit(mats.length);
+}
+// one size for everything: start from an estimate, then shrink until no mat needs scrolling
+function fit(cols){
+  const root=document.documentElement;
+  let fs=Math.max(11,Math.min(34,window.innerWidth/(cols*17),(window.innerHeight-60)/((cfg.n+1.6)*4.3+3)));
+  root.style.fontSize=fs+'px';
+  for(let i=0;i<30&&fs>9;i++){
+    const over=[...document.querySelectorAll('.list')].some(l=>l.scrollHeight>l.clientHeight+1)||root.scrollHeight>window.innerHeight+1;
+    if(!over) break;
+    fs*=0.95; root.style.fontSize=fs+'px';
+  }
+}
+
+function buildCfg(){
+  document.getElementById('cfg-n').innerHTML=[2,3,4,5,6,8,10].map(n=>`<option value="${n}"${n===cfg.n?' selected':''}>${n}</option>`).join('');
+  const all=MATS;
+  document.getElementById('cfg-mats').innerHTML=all.length>1?all.map(t=>`<label><input type="checkbox" ${(!cfg.mats||cfg.mats.includes(t))?'checked':''} onchange="toggleMat(${t},this.checked)"> מזרן ${t}</label>`).join(''):'';
+}
+function setN(v){ cfg.n=+v||4; saveCfg(); render(); }
+function toggleMat(t,on){
+  let s=cfg.mats?[...cfg.mats]:[...MATS];
+  s=on?[...new Set([...s,t])]:s.filter(x=>x!==t);
+  cfg.mats=(s.length===MATS.length)?null:s.sort((a,b)=>a-b);
+  saveCfg(); render();
+}
+
+async function load(){
+  const upd=document.getElementById('upd');
+  if(!compId){ document.getElementById('grid').innerHTML='<div class="mat"><div class="empty">אין תחרות פעילה — פתח את המסך מתוך מסך הניהול</div></div>'; return; }
+  try{
+    if(!COMP){
+      const comps=await DB.getCompetitions();
+      COMP=(comps||[]).find(c=>String(c.id)===String(compId))||null;
+      document.getElementById('comp').textContent=COMP?COMP.name:'';
+    }
+    CATS=(await DB.getCategories(compId)||[]).filter(c=>c.method!=='offline');
+    const found=new Set();
+    CATS.forEach(c=>(c.matches||[]).forEach(m=>{ if(m.win_reason!=='bye') found.add(Number(m.tatami_id)||Number(c.tatami_id)||1); }));
+    const cnt=Number(COMP&&COMP.tatami_count)||0;
+    for(let i=1;i<=cnt;i++) found.add(i);
+    const before=MATS.join(',');
+    MATS=[...found].sort((a,b)=>a-b);
+    if(before!==MATS.join(',')) buildCfg();
+    render();
+    upd.className=''; upd.textContent='עודכן '+new Date().toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  }catch(e){
+    console.warn('next matches:',e);
+    upd.className='bad'; upd.textContent='⚠ אין חיבור — מוצג המידע האחרון';
+  }
+}
+
+// TV: click anywhere for full screen; settings show while the mouse moves
+function goFull(){ try{ (document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement); }catch(e){} }
+document.addEventListener('click',e=>{ if(!e.target.closest('#cfg')&&!document.fullscreenElement) goFull(); });
+document.addEventListener('fullscreenchange',()=>{ document.body.classList.toggle('fs',!!document.fullscreenElement); setTimeout(render,200); });
+let _ui=null;
+document.addEventListener('mousemove',()=>{ document.body.classList.add('ui'); document.body.style.cursor='default'; clearTimeout(_ui);
+  _ui=setTimeout(()=>{ document.body.classList.remove('ui'); document.body.style.cursor='none'; },3500); });
+window.addEventListener('resize',()=>render());
+setInterval(()=>{ const d=new Date(); document.getElementById('clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); },1000);
+
+buildCfg(); load(); setInterval(load,6000);
+</script>
+</body>
+</html>
