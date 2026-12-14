@@ -197,6 +197,29 @@ body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height
 .close-btn{background:var(--surface2);border:1px solid var(--border);color:var(--txt);border-radius:6px;padding:5px 12px;font-family:'Heebo',sans-serif;font-size:12px;cursor:pointer;}
 
 ::-webkit-scrollbar{width:5px;height:5px;}
+
+/* ⭐ my children — follow, matches before them, alert */
+#follow-box{margin:0 0 14px;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:12px 14px;}
+.fb-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;}
+.fb-t{font-size:14px;font-weight:800;color:var(--acc);}
+.fb-sub{font-size:11px;color:var(--txt2);}
+.fb-in{background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;flex:1;min-width:160px;}
+.fb-in:focus{outline:none;border-color:var(--acc);}
+.fb-sel{background:var(--bg);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 8px;font-size:12px;font-family:inherit;}
+.fb-btn{background:var(--surface2);border:1px solid var(--border);color:var(--txt);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap;}
+.fb-btn:hover{border-color:var(--acc);}
+.fb-btn.on{background:var(--acc);color:#111;border-color:var(--acc);}
+.fb-res{margin-top:6px;border:1px solid var(--border);border-radius:8px;max-height:220px;overflow-y:auto;}
+.fb-res div{display:flex;align-items:center;gap:8px;padding:7px 10px;border-bottom:1px solid var(--border);font-size:13px;}
+.fb-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--surface2);margin-top:8px;border:1px solid var(--border);}
+.fb-card.soon{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset;}
+.fb-card.live{border-color:var(--grn);box-shadow:0 0 0 1px var(--grn) inset;animation:fbPulse 1.4s ease-in-out infinite;}
+@keyframes fbPulse{0%,100%{background:var(--surface2);}50%{background:rgba(74,232,154,.08);}}
+.fb-name{font-size:15px;font-weight:800;}
+.fb-line{font-size:12px;color:var(--txt2);margin-top:2px;line-height:1.5;}
+.fb-big{font-size:13px;font-weight:700;color:var(--txt);}
+.fb-x{background:none;border:none;color:var(--txt2);font-size:16px;cursor:pointer;margin-right:auto;}
+#fb-alert{display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:9999;background:var(--acc);color:#111;font-weight:800;font-size:15px;padding:12px 18px;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:92vw;text-align:center;cursor:pointer;}
 ::-webkit-scrollbar-track{background:var(--bg);}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
 </style>
@@ -226,6 +249,7 @@ body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height
 
   <!-- MAIN: matches by tatami -->
   <div class="page active" id="page-main">
+    <div id="follow-box"></div>
     <div class="tatami-grid" id="tatami-grid"></div>
   </div>
 
@@ -258,6 +282,8 @@ body{font-family:'Heebo',sans-serif;background:var(--bg);color:var(--txt);height
   </div>
 
 </div>
+
+<div id="fb-alert" onclick="this.style.display='none'"></div>
 
 <!-- BRACKET OVERLAY -->
 <div id="bracket-overlay">
@@ -882,6 +908,161 @@ function closeBracket(){
 }
 document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeBracket(); });
 
+
+// ═══════════════════════════
+// ⭐ MY CHILDREN — follow a child, see the mat and how many matches before them,
+// and get an alert when there are N matches left (N chosen by the parent).
+// Works while this page is open on the phone (also in the background on most Android phones).
+// ═══════════════════════════
+let RAW_CATS=[], _fbQuery='';
+function fbCompId(){ return new URLSearchParams(location.search).get('comp')||localStorage.getItem('judo_active_comp')||''; }
+function fbNorm(s){ return String(s||'').trim().replace(/\s+/g,' ').toLowerCase(); }
+function fbKey(c){ return fbNorm(c.name)+'|'+fbNorm(c.club); }
+function fbLoad(){ try{ return JSON.parse(localStorage.getItem('judo_follow_'+fbCompId())||'[]')||[]; }catch(e){ return []; } }
+function fbSave(l){ try{ localStorage.setItem('judo_follow_'+fbCompId(),JSON.stringify(l)); }catch(e){} }
+function fbN(){ return +(localStorage.getItem('judo_follow_n')||3); }
+function fbAlerted(){ try{ return JSON.parse(localStorage.getItem('judo_follow_done_'+fbCompId())||'{}')||{}; }catch(e){ return {}; } }
+function fbMark(k){ const a=fbAlerted(); a[k]=1; try{ localStorage.setItem('judo_follow_done_'+fbCompId(),JSON.stringify(a)); }catch(e){} }
+function fbEsc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fbTime(ms){ const d=new Date(ms); return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'); }
+
+// everything we can say about one child right now
+function fbStatus(p){
+  const mine=[];   // [{cat, comp}] — the same child can be in two categories
+  RAW_CATS.forEach(c=>(c.competitors||[]).forEach(cp=>{ if(fbKey(cp)===p.key) mine.push({cat:c,comp:cp}); }));
+  if(!mine.length) return {kind:'gone'};
+  const ids=new Set(mine.map(x=>x.comp.id));
+  const mats=new Set();
+  RAW_CATS.forEach(c=>(c.matches||[]).forEach(m=>mats.add(Number(m.tatami_id)||Number(c.tatami_id)||1)));
+  let best=null;
+  mats.forEach(T=>{
+    const q=MatQueue.predict(RAW_CATS,T);
+    const i=q.findIndex(e=>ids.has(e.m.blue_id)||ids.has(e.m.white_id));
+    if(i<0) return;
+    const e=q[i], liveAhead=q[0]&&q[0].now&&i>0;
+    const ahead=i;                                           // matches before his (the one on the mat counts)
+    const pace=MatQueue.pace(RAW_CATS,T);
+    const eta=Date.now()+Math.max(0,ahead-(liveAhead?0.5:0))*pace;
+    const oppId=ids.has(e.m.blue_id)?e.m.white_id:e.m.blue_id;
+    const opp=(e.cat.competitors||[]).find(c=>c.id===oppId);
+    const cand={kind:e.now?'live':'queued',mat:T,ahead,eta,match:e.m,cat:e.cat,opp:opp?opp.name:''};
+    if(!best||(cand.kind==='live')||(best.kind!=='live'&&cand.eta<best.eta)) best=cand;
+  });
+  if(best) return best;
+  // a match of his that waits for other results (his opponent is not known yet)
+  const waiting=mine.some(x=>(x.cat.matches||[]).some(m=>m.status==='pending'&&m.win_reason!=='bye'&&(ids.has(m.blue_id)||ids.has(m.white_id))&&!(m.blue_id&&m.white_id)));
+  const inj=mine.some(x=>(x.cat.matches||[]).some(m=>m.status==='suspended'&&m.susp&&m.susp.type==='withdraw'&&ids.has(m.susp.comp_id)));
+  if(inj) return {kind:'held'};
+  // medal, if his category is over
+  for(const x of mine){
+    const med=stCatMedals(x.cat);
+    const mm=med&&med.find(z=>fbNorm(z.name)===fbNorm(x.comp.name)&&fbNorm(z.club)===fbNorm(x.comp.club));
+    if(mm) return {kind:'medal',place:mm.place,cat:x.cat};
+  }
+  if(waiting) return {kind:'waiting'};
+  return {kind:'done'};
+}
+
+function renderFollow(){
+  const box=document.getElementById('follow-box'); if(!box) return;
+  const L=fbLoad(), N=fbN();
+  const canNotify=('Notification' in window);
+  const perm=canNotify?Notification.permission:'na';
+  const medal={1:'🥇 מקום ראשון',2:'🥈 מקום שני',3:'🥉 מקום שלישי',5:'מקום חמישי'};
+  let cards=L.map((p,i)=>{
+    const s=fbStatus(p);
+    let cls='', line='';
+    if(s.kind==='live'){ cls='live'; line=`<span class="fb-big">🟢 על מזרן ${s.mat} עכשיו!</span>${s.opp?` · מול ${fbEsc(s.opp)}`:''}`; }
+    else if(s.kind==='queued'){
+      cls=s.ahead<=N?'soon':'';
+      line=`<span class="fb-big">מזרן ${s.mat} · ${s.ahead===0?'הבא בתור!':`עוד ${s.ahead} ${s.ahead===1?'קרב':'קרבות'} לפניו`}</span>`+
+           `${s.ahead>0?` · בערך ${fbTime(s.eta)}`:''}${s.opp?` · מול ${fbEsc(s.opp)}`:''}`+
+           `<br>${fbEsc(s.cat.name)}${s.match.stage?' · '+fbEsc(s.match.stage):''}`;
+    }
+    else if(s.kind==='waiting') line='⏳ הקרב הבא שלו ייקבע אחרי תוצאות של קרבות אחרים';
+    else if(s.kind==='held') line='🚑 ממתין להחלטת מנהל התחרות';
+    else if(s.kind==='medal') line=`<span class="fb-big">${medal[s.place]||('מקום '+s.place)}</span> · ${fbEsc(s.cat.name)}`;
+    else if(s.kind==='gone') line='לא נמצא בתחרות';
+    else line='✓ סיים להתחרות';
+    return `<div class="fb-card ${cls}"><div style="flex:1;min-width:0"><div class="fb-name">⭐ ${fbEsc(p.name)}</div><div class="fb-line">${line}</div></div>
+      <button class="fb-x" onclick="fbRemove(${i})" title="הפסק לעקוב">✕</button></div>`;
+  }).join('');
+  const notifyBtn = perm==='granted'
+    ? '<span class="fb-sub">🔔 התראות פעילות</span>'
+    : `<button class="fb-btn" onclick="fbEnable()">🔔 הפעל התראות</button>`;
+  box.innerHTML=`<div class="fb-h"><span class="fb-t">⭐ הילדים שלי</span>
+      ${L.length?`<span class="fb-sub">התראה כשנשארו</span>
+      <select class="fb-sel" onchange="localStorage.setItem('judo_follow_n',this.value);renderFollow()">${[1,2,3,4,5,6,8,10].map(n=>`<option value="${n}"${n===N?' selected':''}>${n}</option>`).join('')}</select>
+      <span class="fb-sub">קרבות לפניו</span> ${notifyBtn}`:''}</div>
+    <div style="display:flex;gap:6px"><input class="fb-in" id="fb-q" placeholder="${L.length?'➕ עקוב אחרי ילד נוסף — הקלד שם':'עקוב אחרי הילד שלך — הקלד שם, וקבל התראה לפני הקרב שלו'}" value="${fbEsc(_fbQuery)}" oninput="_fbQuery=this.value;fbSearch()"></div>
+    <div id="fb-res"></div>${cards}
+    ${L.length?'<div class="fb-sub" style="margin-top:8px">הזמנים משוערים לפי קצב הקרבות במזרן. ההתראה מגיעה כשהדף פתוח בטלפון.</div>':''}`;
+  if(_fbQuery) fbSearch();
+}
+function fbSearch(){
+  const el=document.getElementById('fb-res'); if(!el) return;
+  const q=fbNorm(_fbQuery);
+  if(q.length<2){ el.innerHTML=''; return; }
+  const seen=new Set(), out=[], have=new Set(fbLoad().map(p=>p.key));
+  RAW_CATS.forEach(c=>{ if(c.method==='offline') return; (c.competitors||[]).forEach(cp=>{
+    const k=fbKey(cp); if(seen.has(k)||!fbNorm(cp.name).includes(q)) return; seen.add(k);
+    out.push({k,name:cp.name,club:cp.club||'',cat:c.name}); }); });
+  el.innerHTML=out.length?'<div class="fb-res">'+out.slice(0,20).map(o=>`<div><span style="flex:1"><b>${fbEsc(o.name)}</b> <span class="fb-sub">${fbEsc(o.club)} · ${fbEsc(o.cat)}</span></span>
+      ${have.has(o.k)?'<span class="fb-sub">✓ במעקב</span>':`<button class="fb-btn" onclick="fbAdd('${encodeURIComponent(o.k)}')">⭐ עקוב</button>`}</div>`).join('')+'</div>'
+    :'<div class="fb-sub" style="padding:6px 2px">לא נמצא</div>';
+}
+function fbAdd(k){
+  k=decodeURIComponent(k);
+  let cp=null; RAW_CATS.some(c=>(cp=(c.competitors||[]).find(x=>fbKey(x)===k)));
+  if(!cp) return;
+  const L=fbLoad(); if(!L.some(p=>p.key===k)) L.push({key:k,name:cp.name,club:cp.club||''});
+  fbSave(L); _fbQuery=''; fbUnlockSound(); renderFollow(); fbCheck(true);
+}
+function fbRemove(i){ const L=fbLoad(); L.splice(i,1); fbSave(L); renderFollow(); }
+
+// ── the alert ──
+let _fbAudio=null;
+function fbUnlockSound(){ try{ if(!_fbAudio) _fbAudio=new (window.AudioContext||window.webkitAudioContext)(); if(_fbAudio.state==='suspended') _fbAudio.resume(); }catch(e){} }
+function fbBeep(){
+  try{ fbUnlockSound(); const a=_fbAudio; if(!a) return;
+    [0,0.25,0.5].forEach(t=>{ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; o.connect(g); g.connect(a.destination);
+      g.gain.setValueAtTime(0.0001,a.currentTime+t); g.gain.exponentialRampToValueAtTime(0.4,a.currentTime+t+0.02); g.gain.exponentialRampToValueAtTime(0.0001,a.currentTime+t+0.2);
+      o.start(a.currentTime+t); o.stop(a.currentTime+t+0.22); });
+  }catch(e){}
+}
+async function fbEnable(){
+  fbUnlockSound();
+  if(!('Notification' in window)){ fbShow('בטלפון הזה ההתראה תופיע כאן על המסך, עם צליל — השאר את הדף פתוח'); return; }
+  try{ const r=await Notification.requestPermission(); if(r!=='granted') fbShow('ההתראות חסומות בדפדפן — ההתראה תופיע כאן על המסך, עם צליל'); }catch(e){}
+  renderFollow();
+}
+function fbShow(text){
+  const el=document.getElementById('fb-alert'); if(!el) return;
+  el.textContent=text; el.style.display='block';
+  clearTimeout(el._t); el._t=setTimeout(()=>{ el.style.display='none'; },15000);
+}
+function fbNotify(title,body){
+  fbShow(title+(body?' — '+body:''));
+  fbBeep();
+  try{ if(navigator.vibrate) navigator.vibrate([300,150,300,150,300]); }catch(e){}
+  try{ if('Notification' in window && Notification.permission==='granted'){ const n=new Notification(title,{body,tag:'judo-'+title,renotify:true}); n.onclick=()=>{ window.focus(); n.close(); }; } }catch(e){}
+}
+function fbCheck(quiet){
+  const N=fbN(), done=fbAlerted();
+  fbLoad().forEach(p=>{
+    const s=fbStatus(p);
+    if(s.kind!=='queued'&&s.kind!=='live') return;
+    const id=s.match.id;
+    if(s.kind==='live'||s.ahead===0){
+      if(!done[id+':next']){ fbMark(id+':next'); fbMark(id+':soon'); if(!quiet) fbNotify(`🥋 ${p.name} — ${s.kind==='live'?'על המזרן עכשיו':'הבא בתור'}!`,`מזרן ${s.mat}${s.opp?' · מול '+s.opp:''}`); }
+    } else if(s.ahead<=N && !done[id+':soon']){
+      fbMark(id+':soon');
+      if(!quiet) fbNotify(`🥋 ${p.name} — עוד ${s.ahead} ${s.ahead===1?'קרב':'קרבות'}`,`מזרן ${s.mat} · בערך ${fbTime(s.eta)}${s.opp?' · מול '+s.opp:''}`);
+    }
+  });
+}
+document.addEventListener('click',fbUnlockSound,{once:true});
+
 // ═══════════════════════════
 // CLOCK
 // ═══════════════════════════
@@ -922,7 +1103,7 @@ async function loadRealData(){
       if(!matches.length) continue;
       const sorted=[...matches].sort((a,b)=>(a.order_in_tatami||99)-(b.order_in_tatami||99));
       sorted.forEach(m=>{
-        const tid=m.tatami_id||1;
+        const tid=Number(m.tatami_id)||Number(cat.tatami_id)||1;
         if(!tMap[tid]) return;
         const t=tMap[tid];
         const bComp=cat.competitors?.find(c=>c.id===m.blue_id);
@@ -987,9 +1168,15 @@ async function loadRealData(){
     });
     renderStats();
 
-    // Apply round-robin ordering to upcoming matches per tatami
+    RAW_CATS=cats;
+    // Upcoming order per mat = the order the referee screen will call them (MatQueue, db.js)
     STATE.tatami.forEach(t=>{
       if(!t.upcoming||!t.upcoming.length) return;
+      try{
+        const q=MatQueue.predict(cats,t.id).filter(e=>!e.now);
+        const pos={}; q.forEach((e,i)=>{ pos[e.cat.name+'#'+e.m.match_num]=i; });
+        if(q.length){ t.upcoming.sort((a,b)=>(pos[a.category+'#'+a.matchNum]??999)-(pos[b.category+'#'+b.matchNum]??999)); return; }
+      }catch(e){ console.warn('queue order:',e); }
       // Group by category, interleave one match per cat
       const _cmap={};
       t.upcoming.forEach(m=>{ if(!_cmap[m.category]) _cmap[m.category]=[]; _cmap[m.category].push(m); });
@@ -1003,6 +1190,8 @@ async function loadRealData(){
     });
     renderMain();
     renderCats();
+    if(!document.getElementById('follow-box').contains(document.activeElement)) renderFollow();
+    fbCheck(false);
     // If a bracket overlay is open, refresh it live with the new data
     if(document.getElementById('bracket-overlay')?.classList.contains('show') && _openBracketCat){
       openBracket(_openBracketPlayer, _openBracketCat);

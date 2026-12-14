@@ -42,6 +42,27 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax
 .next-list span{display:inline-block;unicode-bidi:isolate;}
 .next-list b{color:var(--acc);font-weight:800;margin-inline-end:.35em;}
 .next.none{visibility:hidden;}
+/* one podium per TV: podium-view.html?side=right | ?side=left */
+body.single main{grid-template-columns:minmax(0,1fr);}
+body.single .side.off{display:none;}
+body.single .side{flex-direction:row;gap:2vw;}
+body.single .side-title{display:none;}
+body.single .now{flex:2 1 0;}
+body.single .next{flex:1 1 0;align-self:stretch;overflow:hidden;padding:2vh 1.6vw;}
+body.single .next.none{display:none;}
+body.single .g-name{font-size:min(8vh,4.6vw);margin-bottom:2.4vh;}
+body.single .rows{gap:2vh;}
+body.single .r{padding:1.8vh 1.8vw;}
+body.single .pl{width:min(9vh,5.4vw);height:min(9vh,5.4vw);font-size:min(5.4vh,3.2vw);}
+body.single .nm{font-size:min(7vh,4.2vw);}
+body.single .club{font-size:min(3.2vh,1.9vw);}
+body.single .dense .nm{font-size:min(5vh,3vw);}
+body.single .dense .pl{width:min(7vh,4.2vw);height:min(7vh,4.2vw);font-size:min(4.2vh,2.5vw);}
+body.single .next-lbl{font-size:min(3.2vh,1.9vw);margin-bottom:1.2vh;}
+body.single .next-row{flex-wrap:wrap;padding:1.2vh 0;gap:.6vh .8vw;}
+body.single .next-n{width:min(4.4vh,2.6vw);height:min(4.4vh,2.6vw);font-size:min(2.6vh,1.6vw);}
+body.single .next-name{max-width:none;flex:1;font-size:min(4vh,2.4vw);}
+body.single .next-list{flex-basis:100%;font-size:min(2.8vh,1.7vw);}
 #msg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:var(--bg);color:var(--text2);font-size:3vh;text-align:center;padding:5vw;}
 @media(max-width:700px){
   body{overflow:auto;} main{grid-template-columns:minmax(0,1fr);gap:3vh;}
@@ -55,13 +76,21 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax
 <body>
 <header><div class="t">🏆 טקס מדליות</div><div class="c" id="comp-name"></div></header>
 <main>
-  <section class="side"><div class="side-title">פודיום ימין</div><div id="now-right" class="now none"></div><div id="next-right" class="next none"></div></section>
-  <section class="side"><div class="side-title">פודיום שמאל</div><div id="now-left" class="now none"></div><div id="next-left" class="next none"></div></section>
+  <section class="side" id="side-right"><div class="side-title">פודיום ימין</div><div id="now-right" class="now none"></div><div id="next-right" class="next none"></div></section>
+  <section class="side" id="side-left"><div class="side-title">פודיום שמאל</div><div id="now-left" class="now none"></div><div id="next-left" class="next none"></div></section>
 </main>
 <div id="msg"></div>
 
 <script>
 const compId = new URLSearchParams(location.search).get('comp') || localStorage.getItem('judo_active_comp');
+// ?side=right / ?side=left → a TV next to that podium shows only who goes up there and who is getting ready
+const ONLY = (new URLSearchParams(location.search).get('side')||'').toLowerCase();
+if(ONLY==='right'||ONLY==='left'){
+  document.body.classList.add('single');
+  document.getElementById(ONLY==='right'?'side-left':'side-right').classList.add('off');
+  document.querySelector('header .t').textContent='🏆 '+(ONLY==='right'?'פודיום ימין':'פודיום שמאל');
+  document.title=(ONLY==='right'?'פודיום ימין':'פודיום שמאל')+' — טקס מדליות';
+}
 const esc = s => String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let _last='';
 const MAX_NEXT=5;   // how many upcoming groups the audience sees under each podium

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bracket — Judo Manager</title>
-<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
+<script src="auth.js" data-need="manager"></script>
 <script src="db.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;600;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
@@ -181,6 +181,7 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
     <button class="btn bs bsm" onclick="openMerge()" title="אחד כמה קטגוריות לקטגוריה אחת">🔗 איחוד קטגוריות</button>
     <button class="btn bs bsm" onclick="openTreeEdit()" title="הוסף/הסר מתחרים ובנה מחדש">✏️ ערוך מתחרים</button>
     <button class="btn btn-del bsm" onclick="deleteCurrentCat()" title="מחק את הקטגוריה הפתוחה">🗑 מחק קטגוריה</button>
+    <button class="btn bs bsm" onclick="openRestore()" title="גיבויים שנשמרו לפני מחיקה, איחוד או בנייה מחדש">↩ שחזור</button>
     <button class="btn bp bsm" onclick="location.href='index.html'">← ניהול</button>
   </div>
 </div>
@@ -378,6 +379,17 @@ html,body{height:100%;font-family:'Heebo',sans-serif;background:var(--bg);color:
     <div class="mf">
       <button class="btn bs bsm" onclick="mgClose()">ביטול</button>
       <button class="btn bp bsm" id="mg-go" onclick="mgApply()">🔗 אחד ובנה עץ</button>
+    </div>
+  </div>
+</div>
+
+<!-- RESTORE MODAL -->
+<div class="ov h" id="restoreov">
+  <div class="md" dir="rtl" style="max-width:600px">
+    <div class="mh"><div class="mt">↩ שחזור מגיבוי</div><button class="btn bs bsm" onclick="document.getElementById('restoreov').classList.add('h')">✕</button></div>
+    <div class="mb">
+      <div style="font-size:12px;color:var(--text2);line-height:1.6;margin-bottom:10px">לפני כל מחיקה, איחוד או בנייה מחדש של קטגוריה נשמר גיבוי מלא — מתחרים, קרבות ותוצאות. שחזור מחזיר את הקטגוריה בדיוק למצב שהיה, וגם השחזור עצמו נשמר כגיבוי, כך שאפשר לחזור ממנו.</div>
+      <div id="rs-list" class="nc-list" style="height:320px"></div>
     </div>
   </div>
 </div>
@@ -1209,7 +1221,9 @@ function cA(){
     m._dirty=true;
     const changed=CB.matches.filter(x=>x._dirty);
     changed.forEach(x=>{ delete x._dirty; });
-    if(changed.length) DB.saveBracket(CB.catDbId, changed).catch(e=>console.warn('save:',e));
+    if(changed.length) DB.saveBracket(CB.catDbId, changed)
+      .then(ok=>{ if(!ok) toast('⚠ אין חיבור — השינוי שמור במחשב ויישלח אוטומטית'); })
+      .catch(e=>{ console.warn('save:',e); toast('⚠ השינוי לא נשמר'); });
   }
 }
 
@@ -1294,18 +1308,47 @@ function aW(){
   if(aw){pW(aw);const m=CB?.matches.find(x=>x.id===eMid);document.getElementById('spr').textContent='זוכה: '+(aw==='blue'?m?.bC?.name:m?.wC?.name);}
   else document.getElementById('spr').textContent='';
 }
-function sE(){
+// What a correction would cancel: finished matches later in the tree that lose a fighter
+function voidedBy(m, newWinner){
+  const sim=CB.matches.map(x=>({...x}));
+  const sm=sim.find(x=>x.id===m.id);
+  const ow=sm.wId, ol=sm.lId;
+  if(newWinner===null){ if(ow&&sm.wTo)clrD(sm.wTo.id,ow,sim); if(ol&&sm.lTo)clrD(sm.lTo.id,ol,sim); }
+  else if(ow&&ow!==newWinner){ if(sm.wTo)clrD(sm.wTo.id,ow,sim); if(sm.lTo)clrD(sm.lTo.id,ol,sim); }
+  return sim.filter(x=>{ const o=CB.matches.find(y=>y.id===x.id); return x.id!==m.id && o && o.status==='done' && x.status!=='done'; });
+}
+async function sE(){
   if(!CB||eMid===null)return;
   const m=CB.matches.find(x=>x.id===eMid); if(!m)return;
+  const selW=eW;                                   // the choice made in the window (it may close while we check)
+  const sc={bI:+document.getElementById('bi').value,bW:+document.getElementById('bw').value,
+            bY:+document.getElementById('by').value,bS:+document.getElementById('bs').value,
+            wI:+document.getElementById('wi').value,wW:+document.getElementById('ww').value,
+            wY:+document.getElementById('wy').value,wS:+document.getElementById('ws').value};
+  const newW=selW?((selW==='blue'?m.bC:m.wC)?.id||null):null;
+  const voided=(m.status==='done'||m.wId) ? voidedBy(m,newW) : [];
+  const touched=new Set([m.id,...voided.map(x=>x.id)]);
+  if(m.wId&&newW!==m.wId){ if(m.wTo) touched.add(m.wTo.id); if(m.lTo) touched.add(m.lTo.id); }
+  // never pull a fighter out of a match that is running on a mat right now
+  if(CB.catDbId){
+    try{
+      const live=(await DB.getMatches(CB.catDbId)||[]).filter(d=>d.status==='live'&&touched.has(Number(d.match_num)));
+      if(live.length){
+        alert(`⚠ אי אפשר לשמור עכשיו: קרב #${live.map(d=>d.match_num).join(', #')} מתנהל כרגע במזרן ${live[0].tatami_id||''}.\n\nחכה שהקרב יסתיים ונסה שוב.`);
+        return;
+      }
+    }catch(e){ console.warn('live check:',e); }
+  }
+  if(voided.length){
+    const nm=x=>`#${x.id} ${x.stage||''}: ${(CB.matches.find(y=>y.id===x.id)?.bC?.name)||'?'} – ${(CB.matches.find(y=>y.id===x.id)?.wC?.name)||'?'}`;
+    if(!confirm(`⚠ התיקון הזה יבטל ${voided.length} ${voided.length===1?'קרב שכבר הסתיים':'קרבות שכבר הסתיימו'}, והתוצאות שלהם יימחקו:\n\n${voided.slice(0,8).map(nm).join('\n')}${voided.length>8?'\n…':''}\n\nהקרבות יחזרו לתור וייערכו מחדש. להמשיך?`)) return;
+  }
   const ow=m.wId, ol=m.lId;
   m._dirty=true;
-  m.sc={bI:+document.getElementById('bi').value,bW:+document.getElementById('bw').value,
-        bY:+document.getElementById('by').value,bS:+document.getElementById('bs').value,
-        wI:+document.getElementById('wi').value,wW:+document.getElementById('ww').value,
-        wY:+document.getElementById('wy').value,wS:+document.getElementById('ws').value};
-  const winnerChanged = ow!==m.wId || (eW && m.status!=='done');
-  if(eW){
-    const wC=eW==='blue'?m.bC:m.wC, lC=eW==='blue'?m.wC:m.bC;
+  m.sc=sc;
+  const winnerChanged = ow!==m.wId || (selW && m.status!=='done');
+  if(selW){
+    const wC=selW==='blue'?m.bC:m.wC, lC=selW==='blue'?m.wC:m.bC;
     m.wId=wC?.id||null; m.wComp=wC; m.lId=lC?.id||null; m.lComp=lC; m.status='done';
     if(ow!==m.wId){if(m.wTo)clrD(m.wTo.id,ow,CB.matches);if(m.lTo)clrD(m.lTo.id,ol,CB.matches);}
     prop(m,CB.matches);
@@ -1324,7 +1367,9 @@ function sE(){
     const changed=CB.matches.filter(x=>x._dirty);
     changed.forEach(x=>{ delete x._dirty; });
     if(changed.length){
-      DB.saveBracket(CB.catDbId, changed).catch(e=>console.warn('save bracket:',e));
+      DB.saveBracket(CB.catDbId, changed)
+        .then(ok=>toast(ok?(voided.length?`✓ נשמר · ${voided.length} קרבות חזרו לתור`:'✓ נשמר'):'⚠ אין חיבור — השינוי שמור במחשב ויישלח אוטומטית'))
+        .catch(e=>{ console.warn('save bracket:',e); toast('⚠ השינוי לא נשמר'); });
     }
   }
 }
@@ -1357,7 +1402,7 @@ function saveDirty(okMsg){
   changed.forEach(x=>{ delete x._dirty; });
   if(!CB.catDbId||!changed.length){ if(okMsg) toast(okMsg); return; }
   DB.saveBracket(CB.catDbId, changed)
-    .then(()=>toast('✓ '+(okMsg||'נשמר')))
+    .then(ok=>toast(ok?'✓ '+(okMsg||'נשמר'):'⚠ אין חיבור — השינוי שמור במחשב ויישלח אוטומטית'))
     .catch(e=>{ console.warn('save:',e); toast('⚠ השינוי לא נשמר'); });
 }
 function cE(){document.getElementById('eov').classList.add('h');eMid=null;eW=null;}
@@ -1797,6 +1842,7 @@ async function refreshTieBadges(fetch){
   });
 }
 setInterval(()=>refreshTieBadges(true),20000);
+try{ ResultOutbox.init({}); }catch(e){ console.warn('outbox:',e); }
 // Choices made before places-migration.sql live only in this browser: share them once the column exists
 async function uploadLegacyPlaces(cats){
   if(ManualPlaces._noCol) return;
@@ -1939,7 +1985,8 @@ async function mgApply(){
   if(pre.keep.length<2||pre.keep.length>32){ toast('אפשר לאחד ל-2 עד 32 מתחרים'); return; }
   const chosen=ids.map(id=>_mgCats.find(c=>String(c.id)===id)).filter(Boolean);
   const done=chosen.reduce((a,c)=>a+mgStats(c).done,0);
-  if(!confirm(`לאחד ${ids.length} קטגוריות לקטגוריה "${name}"?\n\n${chosen.map(c=>'• '+c.name).join('\n')}\n\n${pre.keep.length} מתחרים · העץ ייבנה מאפס.${done?`\n⚠ ${done} קרבות שכבר הסתיימו יימחקו.`:''}\n\nאי אפשר לבטל.`)) return;
+  if(!confirm(`לאחד ${ids.length} קטגוריות לקטגוריה "${name}"?\n\n${chosen.map(c=>'• '+c.name).join('\n')}\n\n${pre.keep.length} מתחרים · העץ ייבנה מאפס.${done?`\n⚠ ${done} קרבות שכבר הסתיימו יימחקו.`:''}\n\nנשמר גיבוי — אפשר לשחזר מ-↩ שחזור.`)) return;
+  if(!(await takeSnap(ids,'איחוד',chosen.map(c=>c.name).join(' + ')))) return;
 
   _mgBusy=true;
   const go=document.getElementById('mg-go'); go.disabled=true; go.textContent='מאחד…';
@@ -1981,6 +2028,52 @@ async function mgApply(){
   }catch(e){ console.error('merge: open',e); toast('האיחוד בוצע — רענן את הדף'); }
 }
 
+// ════ BACKUPS (Snapshots in db.js) ════
+async function takeSnap(ids,action,label){
+  const compId=localStorage.getItem('judo_active_comp');
+  try{ await Snapshots.take(compId,ids,action,label); return true; }
+  catch(e){
+    console.warn('snapshot:',e);
+    return confirm('⚠ לא הצלחתי לשמור גיבוי לפני הפעולה (אין חיבור לשרת?).\n\nלהמשיך בכל זאת, בלי גיבוי?');
+  }
+}
+async function openRestore(){
+  const compId=localStorage.getItem('judo_active_comp'); if(!compId){ toast('אין תחרות פעילה'); return; }
+  const box=document.getElementById('rs-list');
+  box.innerHTML='<div class="nc-empty">טוען…</div>';
+  document.getElementById('restoreov').classList.remove('h');
+  let L=[];
+  try{ L=await Snapshots.list(compId); }catch(e){ box.innerHTML='<div class="nc-empty">⚠ אין חיבור לשרת</div>'; return; }
+  if(!L.length){ box.innerHTML='<div class="nc-empty">אין עדיין גיבויים בתחרות הזו</div>'; return; }
+  const when=s=>{ try{ const d=new Date(s.at||parseInt(String(s.key).split('_').pop(),36)); return d.toLocaleDateString('he-IL',{day:'2-digit',month:'2-digit'})+' '+d.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'}); }catch(e){ return ''; } };
+  box.innerHTML=L.map(s=>`<div class="nc-row" style="cursor:default">
+      <span class="nc-num" style="min-width:86px">${when(s)}</span>
+      <span class="nc-nm">${ncEsc(s.name)}</span>
+      <button class="btn bs bsm" onclick="doRestore('${s.key}',this)">↩ שחזר</button>
+    </div>`).join('');
+}
+async function doRestore(key,btn){
+  const compId=localStorage.getItem('judo_active_comp');
+  let snap;
+  try{ snap=await Snapshots.read(key); }catch(e){ toast('⚠ הגיבוי לא נמצא'); return; }
+  const names=snap.cats.map(c=>c.name).join(', ');
+  const t=new Date(snap.at).toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'});
+  if(!confirm(`לשחזר את "${names}" למצב של ${t} (${snap.action})?\n\nכל מה שהשתנה בקטגוריות האלה מאז יוחלף. המצב הנוכחי יישמר קודם כגיבוי נוסף.`)) return;
+  if(btn){ btn.disabled=true; btn.textContent='משחזר…'; }
+  // today's state of those categories (if they still exist) is kept too, so the restore can be undone
+  const exist=(allCategories||[]).filter(c=>snap.cats.some(s=>String(s.id)===String(c.id))).map(c=>c.id);
+  if(exist.length && !(await takeSnap(exist,'לפני שחזור',names))){ if(btn){ btn.disabled=false; btn.textContent='↩ שחזר'; } return; }
+  try{ await Snapshots.restore(key); }
+  catch(e){ console.error('restore:',e); toast('⚠ השחזור נכשל — '+String(e.message||e).slice(0,80)); if(btn){ btn.disabled=false; btn.textContent='↩ שחזר'; } return; }
+  snap.cats.forEach(c=>{ delete bracketCache[c.id]; ManualPlaces.reset(c.id,false); });
+  document.getElementById('restoreov').classList.add('h');
+  try{ allCategories=await DB.getCategories(compId)||[]; }catch(e){}
+  const first=snap.cats[0].id;
+  const tab=renderTabs(first); refreshTieBadges(false); renderWdBar(allCategories);
+  await ldCat(first,tab);
+  toast(`✓ שוחזר: ${names}`);
+}
+
 // ════ DELETE CATEGORY ════
 async function deleteCurrentCat(){
   const compId=localStorage.getItem('judo_active_comp');
@@ -1993,7 +2086,8 @@ async function deleteCurrentCat(){
   const real=(cat.matches||[]).filter(m=>m.win_reason!=='bye'&&m.blue_id&&m.white_id);
   const done=real.filter(m=>m.status==='done').length, live=real.filter(m=>m.status==='live').length;
   const n=(cat.competitors||[]).length;
-  if(!confirm(`למחוק את הקטגוריה "${cat.name}"?\n\nיימחקו ${n} מתחרים ו-${real.length} קרבות${done?` (${done} מהם כבר הסתיימו)`:''}.${live?'\n⚠ יש קרב שמתנהל עכשיו בקטגוריה הזו!':''}\n\nאי אפשר לבטל.`)) return;
+  if(!confirm(`למחוק את הקטגוריה "${cat.name}"?\n\nיימחקו ${n} מתחרים ו-${real.length} קרבות${done?` (${done} מהם כבר הסתיימו)`:''}.${live?'\n⚠ יש קרב שמתנהל עכשיו בקטגוריה הזו!':''}\n\nנשמר גיבוי — אפשר לשחזר מ-↩ שחזור.`)) return;
+  if(!(await takeSnap([id],'מחיקה',cat.name))) return;
   try{
     await DB.deleteMatches(id);        // matches point at the competitors, so they go first
     await DB.deleteCategory(id);       // its competitors are deleted with it
@@ -2077,6 +2171,10 @@ async function rebuildCategory(catId, keepMode, removedId){
   const cat=(cats||[]).find(c=>String(c.id)===String(catId));
   if(!cat){ setStatus('קטגוריה לא נמצאה'); document.getElementById('ba-actions').style.display='flex'; return; }
   setDetail(cat.name);
+  if((cat.matches||[]).length){
+    setStatus('שומר גיבוי...');
+    if(!(await takeSnap([catId],'בנייה מחדש',cat.name))){ ov.style.display='none'; return; }
+  }
 
   const removedSet=new Set(
     (Array.isArray(removedId)?removedId:(removedId?String(removedId).split(','):[]))

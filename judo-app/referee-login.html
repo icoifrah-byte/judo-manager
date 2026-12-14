@@ -61,7 +61,7 @@ html,body{height:100%;background:#0a0a0e;color:#f0f0f0;font-family:'Heebo',sans-
 .style-opt:hover{border-color:#8a8fa0;color:#f0f0f0;}
 .style-opt.selected{border-color:#e8c84a;background:rgba(232,200,74,.1);color:#e8c84a;}
 </style>
-<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
+<script src="auth.js" data-need="open"></script>
 <script src="db.js"></script>
 </head>
 <body>
@@ -69,12 +69,13 @@ html,body{height:100%;background:#0a0a0e;color:#f0f0f0;font-family:'Heebo',sans-
   <div class="logo">JUDO</div>
   <div class="sub">כניסת שופט</div>
 
-  <!-- PIN -->
-  <div class="fg">
-    <label>קוד שיפוט</label>
-    <input type="number" id="pin-input" placeholder="····" maxlength="8"
+  <!-- CODE (hidden when this computer is already signed in) -->
+  <div class="fg" id="pin-box">
+    <label>קוד שופטים</label>
+    <input type="password" id="pin-input" placeholder="····" autocomplete="current-password"
       oninput="onPinInput()" onkeydown="if(event.key==='Enter')tryEnter()">
   </div>
+  <div id="signed-box" style="display:none;font-size:13px;color:#8a8fa0;margin:-4px 0 12px;text-align:center"></div>
   <div class="err-msg" id="err-msg"></div>
 
   <!-- TATAMI -->
@@ -171,28 +172,23 @@ function onPinInput(){
 
 function checkReady(){
   const pin = document.getElementById('pin-input').value;
-  const ready = pin.length > 0 && selectedTatami !== null;
+  const ready = (pin.length > 0 || !!JudoAuth.role) && selectedTatami !== null;
   document.getElementById('submit-btn').disabled = !ready;
 }
 
 async function tryEnter(){
   const pin = String(document.getElementById('pin-input').value).trim();
 
-  // Validate the referee code against the LIVE competition record (not localStorage)
-  let correct = String(CFG.ref_code || '1234');
-  try{
-    const compId = localStorage.getItem('judo_active_comp');
-    const comps = await DB.getCompetitions();
-    const comp = compId ? (comps||[]).find(c=>c.id===compId) : (comps||[])[0];
-    if(comp && comp.ref_code!=null && String(comp.ref_code)!=='') correct = String(comp.ref_code);
-  }catch(e){ /* offline → fall back to cached CFG */ }
-
-  if(pin !== correct){
-    document.getElementById('pin-input').classList.add('error');
-    document.getElementById('err-msg').textContent = 'קוד שגוי — נסה שוב';
-    document.getElementById('pin-input').value = '';
-    setTimeout(()=>document.getElementById('pin-input').classList.remove('error'),600);
-    return;
+  // The server checks the code (auth.js). A computer that is already signed in skips this.
+  if(!JudoAuth.role){
+    const r = await JudoAuth.login(pin, 'referee');
+    if(!r.ok){
+      document.getElementById('pin-input').classList.add('error');
+      document.getElementById('err-msg').textContent = r.msg;
+      document.getElementById('pin-input').value = '';
+      setTimeout(()=>document.getElementById('pin-input').classList.remove('error'),600);
+      return;
+    }
   }
   if(!selectedTatami){
     document.getElementById('err-msg').textContent = 'יש לבחור מזרן';
@@ -284,6 +280,12 @@ document.addEventListener('keydown', e=>{
 
 buildTatamiGrid();
 ensureActiveComp().then(buildTatamiGrid);
+if(JudoAuth.role){
+  document.getElementById('pin-box').style.display='none';
+  const sb=document.getElementById('signed-box');
+  sb.style.display='block';
+  sb.innerHTML='✓ המחשב מחובר כ'+JudoAuth.names[JudoAuth.role]+' · <a href="#" style="color:#8a8fa0" onclick="JudoAuth.logout();return false">התנתק</a>';
+}
 </script>
 </body>
 </html>

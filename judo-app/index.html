@@ -304,20 +304,21 @@ td{padding:9px 12px;font-size:13px;}
         <div class="divider"></div>
         <div class="form-grid">
           <div class="form-group"><label>זמן קרב ברירת מחדל (שניות)</label><input type="number" class="form-control" id="set-dur" value="180" min="60" max="600" onchange="setSetting('match_duration',+this.value)"></div>
-          <div class="form-group">
-            <label>קוד שיפוט (ברירת מחדל: 1234)</label>
-            <div style="display:flex;gap:8px">
-              <input type="text" class="form-control" id="set-code" value="1234" maxlength="8" onchange="setSetting('ref_code',this.value)">
-              <button class="btn btn-secondary btn-sm" onclick="genCode()" title="קוד אקראי">🎲</button>
-            </div>
-          </div>
+          <input type="hidden" id="set-code" value="1234">
         </div>
         <div style="margin-top:16px">
-          <div style="font-size:12px;color:var(--text2);margin-bottom:6px">קוד שיפוט:</div>
-          <div class="code-box" id="code-display">1234</div>
-        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
+          <div style="font-size:13px;font-weight:700;color:var(--text);margin-bottom:6px">🔐 קודי גישה</div>
+          <div style="font-size:11px;color:var(--text2);line-height:1.6;margin-bottom:10px">קוד מנהל פותח את כל מסכי הניהול. קוד שופטים פותח רק את מסכי השיפוט. כל מחשב מקליד קוד פעם אחת. הקודים שמורים מוצפנים בשרת — אפשר רק להחליף אותם, לא לראות.</div>
+          <div class="form-grid">
+            <div class="form-group"><label>קוד שופטים חדש (לפחות 6 תווים)</label>
+              <div style="display:flex;gap:8px"><input type="text" class="form-control" id="acc-ref" autocomplete="off"><button class="btn btn-secondary btn-sm" onclick="changeAccess('referee')">החלף</button></div></div>
+            <div class="form-group"><label>קוד מנהל חדש (לפחות 8 תווים)</label>
+              <div style="display:flex;gap:8px"><input type="text" class="form-control" id="acc-mgr" autocomplete="off"><button class="btn btn-secondary btn-sm" onclick="changeAccess('manager')">החלף</button></div></div>
+          </div>
+          <div class="code-box" id="code-display" style="display:none">1234</div>
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <button class="btn btn-secondary btn-sm" onclick="goToReferee()">⚖️ פתח מסך שופט</button>
-          <span style="font-size:11px;color:var(--text2)">שתף קוד זה עם השופטים</span>
+          <button class="btn btn-secondary btn-sm" onclick="if(confirm('לנתק את המחשב הזה? בכניסה הבאה יצטרכו להקליד את קוד המנהל.'))JudoAuth.logout()">🔒 התנתק מהמחשב הזה</button>
         </div>
         <!-- ════ SOUND SETTINGS ════ -->
         <div class="divider" style="margin:16px 0"></div>
@@ -503,7 +504,7 @@ td{padding:9px 12px;font-size:13px;}
   </div>
 </div>
 
-<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
+<script src="auth.js" data-need="manager"></script>
 <script src="db.js"></script>
 <script>
 // ════════════════════════════════
@@ -631,6 +632,20 @@ async function setSetting(key,val){
 
 function genCode(){
   setSetting('ref_code',String(Math.floor(1000+Math.random()*9000)));
+}
+// change the manager / referee code (stored as a hash on the server — access-migration.sql)
+async function changeAccess(role){
+  const el=document.getElementById(role==='manager'?'acc-mgr':'acc-ref');
+  const code=(el.value||'').trim(), min=role==='manager'?8:6;
+  if(code.length<min){ showAlert('error',`הקוד צריך לפחות ${min} תווים`); return; }
+  if(!confirm(role==='manager'
+      ?'להחליף את קוד המנהל?\nכל מחשבי הניהול האחרים יצטרכו להקליד את הקוד החדש. המחשב הזה נשאר מחובר.'
+      :'להחליף את קוד השופטים?\nכל מסכי השיפוט יצטרכו להקליד את הקוד החדש.')) return;
+  const r=await JudoAuth.setCode(role,code);
+  if(!r.ok){ showAlert('error','⚠ '+r.msg); return; }
+  el.value='';
+  showAlert('success',role==='manager'?'✓ קוד המנהל הוחלף':'✓ קוד השופטים הוחלף — מסרו אותו לשופטים');
+  if(role==='manager') setTimeout(()=>location.reload(),1200);   // this page keeps writing with the new code
 }
 
 function saveConfigToStorage(){

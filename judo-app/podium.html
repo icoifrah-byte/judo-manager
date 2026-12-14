@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>פודיום — Judo Manager</title>
-<script>window.JUDO_WRITE_SECRET='judo-tybPVyd91Be54qH68JPcED4s';</script>
+<script src="auth.js" data-need="manager"></script>
 <script src="db.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;600;700;900&family=Bebas+Neue&display=swap" rel="stylesheet">
 <style>
@@ -97,6 +97,8 @@ body{background:var(--bg);color:var(--text);font-family:'Heebo',Arial,sans-serif
   <button class="btn btn-sm" onclick="sync(true)">⟳ רענן תוצאות</button>
   <button class="btn btn-sm" onclick="copyLink()">📋 העתק לינק לקהל</button>
   <button class="btn btn-sm btn-acc" onclick="openView()">📺 פתח תצוגת קהל</button>
+  <button class="btn btn-sm" onclick="openView('right')" title="מסך לטלוויזיה שליד פודיום ימין">📺 ימין</button>
+  <button class="btn btn-sm" onclick="openView('left')" title="מסך לטלוויזיה שליד פודיום שמאל">📺 שמאל</button>
   <button class="btn btn-sm" onclick="location.href='certificates.html'">🎖 תעודות</button>
   <button class="btn btn-sm" onclick="location.href='index.html'">← ניהול</button>
 </div>
@@ -382,8 +384,8 @@ function moveTo(id,side,targetId,after){
 }
 
 // ── links ──
-function viewUrl(){ return location.href.replace(/podium\.html.*$/,'podium-view.html')+'?comp='+encodeURIComponent(compId); }
-function openView(){ window.open(viewUrl(),'_blank'); }
+function viewUrl(side){ return location.href.replace(/podium\.html.*$/,'podium-view.html')+'?comp='+encodeURIComponent(compId)+(side?'&side='+side:''); }
+function openView(side){ window.open(viewUrl(side),'_blank'); }
 function copyLink(){
   const url=viewUrl();
   if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(()=>toast('✓ הלינק לקהל הועתק')).catch(()=>prompt('העתק את הלינק לקהל:',url));

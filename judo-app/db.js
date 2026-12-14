@@ -5,9 +5,11 @@
 
 const SUPA_URL = 'https://gsejqwqoreufotqeuzdf.supabase.co';
 const SUPA_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdzZWpxd3FvcmV1Zm90cWV1emRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzU4MjkzOTcsImV4cCI6MjA5MTQwNTM5N30.HEUNqkCxdOIZDg04P4OZnOuw2QswajJPB4MDTpTjbwQ';
-// Write secret — admin pages set window.JUDO_WRITE_SECRET *before* loading db.js.
-// The viewer page does NOT set it, so it can only read.
-const WRITE_SECRET = (typeof window!=='undefined' && window.JUDO_WRITE_SECRET) || null;
+// Write code — auth.js puts the code this computer signed in with (manager / referee) in
+// window.JUDO_WRITE_SECRET before db.js loads; no code is written in any file.
+// The viewer page loads no auth.js, so it can only read.
+let WRITE_SECRET = (typeof window!=='undefined' && window.JUDO_WRITE_SECRET) || null;
+if (typeof window !== 'undefined') window.setWriteSecret = c => { WRITE_SECRET = c || null; window.JUDO_WRITE_SECRET = c || null; };
 
 // ── HTTP helper ──
 async function supa(method, path, body) {
@@ -124,19 +126,20 @@ const DB = {
   // Like updateMatch, but confirms the database really changed the row (a write without
   // permission changes nothing and reports no error). Throws {gone:true} if the match is gone.
   async updateMatchChecked(id, data) {
+    const where = String(id).includes('=') ? String(id) : `id=eq.${id}`;
     const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const t = ctl ? setTimeout(() => ctl.abort(), 15000) : null;
     let res;
     try {
       const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json', Prefer: 'return=representation' };
       if (WRITE_SECRET) headers['x-write-secret'] = WRITE_SECRET;
-      res = await fetch(`${SUPA_URL}/rest/v1/matches?id=eq.${id}`, { method: 'PATCH', headers, body: JSON.stringify(data), signal: ctl ? ctl.signal : undefined });
+      res = await fetch(`${SUPA_URL}/rest/v1/matches?${where}`, { method: 'PATCH', headers, body: JSON.stringify(data), signal: ctl ? ctl.signal : undefined });
     } catch (e) { throw new Error('אין חיבור לשרת'); }
     finally { if (t) clearTimeout(t); }
     if (!res.ok) { const txt = await res.text().catch(() => ''); throw new Error(`השמירה נכשלה (${res.status}) ${txt.slice(0, 100)}`); }
     const rows = await res.json().catch(() => []);
     if (Array.isArray(rows) && rows.length) return rows[0];
-    const ex = await supa('GET', `matches?id=eq.${id}&select=id`);
+    const ex = await supa('GET', `matches?${where}&select=id`);
     if (!ex || !ex.length) { const e = new Error('הקרב כבר לא קיים'); e.gone = true; throw e; }
     throw new Error('אין הרשאת כתיבה — בדוק את קוד הכתיבה');
   },
@@ -218,10 +221,11 @@ const DB = {
   async releaseLiveMatches(categoryId) {
     return supa('PATCH', `matches?category_id=eq.${categoryId}&status=eq.live`, {status:'pending'});
   },
+  // Tree edits: every changed match goes through ResultOutbox, so a dropped connection or a
+  // write the database refused is retried and shown (red bar) instead of being lost quietly.
+  // → true when everything is stored, false while something is still waiting.
   async saveBracket(categoryId, matches) {
-    // Save via PATCH-by-id, SEQUENTIALLY (one at a time) so a burst of parallel
-    // requests can't partially fail and silently drop a match. Callers pass only
-    // the matches that actually changed.
+    const items = [];
     for (const m of matches) {
       const payload = {
         blue_id: m.bC?.dbId || null,
@@ -234,15 +238,11 @@ const DB = {
         score: (m.status === 'done') ? (m.sc || {bI:0,bW:0,bY:0,bS:0,wI:0,wW:0,wY:0,wS:0})
                                      : {bI:0,bW:0,bY:0,bS:0,wI:0,wW:0,wY:0,wS:0},
       };
-      try {
-        if (m.dbId) {
-          await supa('PATCH', `matches?id=eq.${m.dbId}`, payload);
-        } else {
-          await supa('PATCH', `matches?category_id=eq.${categoryId}&match_num=eq.${m.id}`, payload);
-        }
-      } catch (e) { console.warn('save match', m.id, e); }
+      items.push({ kind: 'patch', matchId: m.dbId || `category_id=eq.${categoryId}&match_num=eq.${m.id}`,
+                   label: 'עריכה בעץ, קרב #' + m.id, patch: payload });
     }
-    return true;
+    if (!items.length) return true;
+    return ResultOutbox.addMany(items);
   },
 
   // ── REALTIME ──
@@ -424,9 +424,13 @@ const ResultOutbox = {
     if (this.list().length) this.flush();
   },
   // → resolves true when everything is stored, false if something is still waiting (it keeps trying)
-  add(item) {
-    const l = this.list().filter(i => !(String(i.matchId) === String(item.matchId) && i.kind === item.kind));
-    l.push({ ...item, id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), at: Date.now(), tries: 0 });
+  add(item) { return this.addMany([item]); },
+  addMany(items) {
+    let l = this.list();
+    items.forEach(item => {
+      l = l.filter(i => !(String(i.matchId) === String(item.matchId) && i.kind === item.kind));   // newest state of a match wins
+      l.push({ ...item, id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), at: Date.now(), tries: 0 });
+    });
     this._save(l);
     return Promise.race([this.flush(), new Promise(r => setTimeout(() => r(false), 8000))]);
   },
@@ -478,8 +482,8 @@ const ResultOutbox = {
       document.body.appendChild(bar);
     }
     const first = l[0];
-    const what = l.length === 1 ? (first.kind === 'withdraw' ? 'הדיווח על פרישה' : 'התוצאה') : `${l.length} עדכונים`;
-    bar.innerHTML = `<span>⚠ ${what} עוד לא נשמר${l.length === 1 && first.kind !== 'withdraw' ? 'ה' : 'ו'} במערכת${first.label ? ' · ' + first.label.replace(/</g, '&lt;') : ''} — נשמר במחשב ונשלח שוב אוטומטית</span>`
+    const what = l.length > 1 ? `${l.length} עדכונים` : first.kind === 'withdraw' ? 'דיווח על פרישה' : first.kind === 'patch' ? 'שינוי בעץ' : 'תוצאת קרב';
+    bar.innerHTML = `<span>⚠ עוד לא נשמר במערכת: ${what}${first.label ? ' · ' + first.label.replace(/</g, '&lt;') : ''} — שמור במחשב ונשלח שוב אוטומטית</span>`
       + (first.err ? `<small>(${first.err.replace(/</g, '&lt;').slice(0, 70)})</small>` : '')
       + `<button onclick="ResultOutbox.flush()">נסה עכשיו</button>`;
   },
@@ -544,6 +548,136 @@ const MatDefer = {
   save(compId, mat, d) { try { localStorage.setItem(this._k(compId, mat), JSON.stringify(d)); } catch (e) {} },
 };
 window.MatDefer = MatDefer;
+
+
+// Insert-or-replace rows by id (used to put a backup back exactly, ids included)
+async function supaUpsert(table, rows) {
+  if (!rows || !rows.length) return true;
+  const headers = { apikey: SUPA_KEY, Authorization: `Bearer ${SUPA_KEY}`, 'Content-Type': 'application/json',
+                    Prefer: 'resolution=merge-duplicates,return=minimal' };
+  if (WRITE_SECRET) headers['x-write-secret'] = WRITE_SECRET;
+  const res = await fetch(`${SUPA_URL}/rest/v1/${table}?on_conflict=id`, { method: 'POST', headers, body: JSON.stringify(rows) });
+  if (!res.ok) { const t = await res.text().catch(() => ''); throw new Error(`Supabase upsert ${table}: ${res.status} ${t}`); }
+  return true;
+}
+
+// ══════════════════════════════════════════
+// SNAPSHOTS — a full copy of categories (competitors + matches + results) taken right before
+// a delete, a merge or a rebuild. Kept in the cloud (media_files, key "snap_<competition>_<time>"),
+// the newest 40 per competition. The tree page lists them and puts a category back as it was.
+// ══════════════════════════════════════════
+const Snapshots = {
+  KEEP: 40,
+  _pre(compId) { return 'snap_' + compId + '_'; },
+  async take(compId, catIds, action, label) {
+    const ids = (catIds || []).filter(Boolean);
+    if (!compId || !ids.length) return null;
+    const cats = await supa('GET', `categories?id=in.(${ids.join(',')})&select=*,competitors(*),matches(*)`);
+    if (!cats || !cats.length) return null;
+    const snap = { v: 1, compId, action, label: label || cats.map(c => c.name).join(', '), at: new Date().toISOString(), cats };
+    const key = this._pre(compId) + Date.now().toString(36);
+    await MediaCloud.upload(key, new Blob([JSON.stringify(snap)], { type: 'application/json' }),
+      { name: action + ' · ' + snap.label, type: 'application/json' });
+    this.prune(compId).catch(() => {});
+    return key;
+  },
+  async list(compId) {
+    const rows = await supa('GET', `media_files?key=like.${encodeURIComponent(this._pre(compId))}*&idx=eq.0&select=key,name,created_at&order=created_at.desc`);
+    return (rows || []).filter(r => String(r.key).startsWith(this._pre(compId)))
+      .map(r => ({ key: r.key, name: r.name || '', at: r.created_at || '' }))
+      .sort((a, b) => String(b.key).localeCompare(String(a.key)));
+  },
+  async prune(compId) {
+    const l = await this.list(compId);
+    for (const s of l.slice(this.KEEP)) { try { await MediaCloud.remove(s.key); } catch (e) {} }
+  },
+  async read(key) {
+    const r = await MediaCloud.get(key);
+    if (!r || !r.blob) throw new Error('הגיבוי לא נמצא');
+    return JSON.parse(await r.blob.text());
+  },
+  // put the categories back exactly as they were (ids, names, mats, results)
+  async restore(key) {
+    const snap = await this.read(key);
+    const ids = snap.cats.map(c => c.id);
+    for (const id of ids) await supa('DELETE', `matches?category_id=eq.${id}`);        // today's matches point at competitors
+    for (const c of snap.cats) { const { competitors, matches, ...row } = c; await supaUpsert('categories', [row]); }
+    const comps = snap.cats.flatMap(c => c.competitors || []);
+    await supaUpsert('competitors', comps);                                              // a merged-away child goes home
+    const keep = new Set(comps.map(c => String(c.id)));
+    const now = await supa('GET', `competitors?category_id=in.(${ids.join(',')})&select=id`);
+    for (const c of (now || [])) if (!keep.has(String(c.id))) await supa('DELETE', `competitors?id=eq.${c.id}`);   // added after the backup
+    await supaUpsert('matches', snap.cats.flatMap(c => c.matches || []));
+    return snap;
+  },
+};
+window.Snapshots = Snapshots;
+
+
+// ══════════════════════════════════════════
+// MAT QUEUE — the order a referee screen will call the matches of one mat, using the same rules
+// as loadNextMatch (stage by stage, categories in turn). Only matches whose two fighters are
+// already known can be placed; skips for a busy fighter (MatDefer) are not foreseen.
+// Used by the parents' page: "3 matches before him · about 11:40".
+// ══════════════════════════════════════════
+const MatQueue = {
+  onMat(m, c, T) { return (Number(m.tatami_id) || Number(c.tatami_id) || 1) === Number(T); },
+  // → [{m, cat, now}] — the match on the mat now (now:true) first, then the predicted order
+  predict(cats, T, limit = 80) {
+    const sim = (cats || []).filter(c => c.method !== 'offline')
+      .map(c => ({ ...c, matches: (c.matches || []).map(m => ({ ...m })) }));
+    const tc = sim.filter(c => c.matches.some(m => this.onMat(m, c, T)));
+    const out = [];
+    let last = null;
+    tc.forEach(c => c.matches.forEach(m => { if (m.status === 'live' && this.onMat(m, c, T) && m.blue_id && m.white_id) { out.push({ m, cat: c, now: true }); last = m; } }));
+    if (!last) {
+      tc.forEach(c => c.matches.forEach(m => {
+        if (m.status === 'done' && m.ended_at && m.win_reason !== 'bye' && this.onMat(m, c, T) && (!last || m.ended_at > last.ended_at)) last = m;
+      }));
+    }
+    if (last) last.status = 'done';
+    const isLg = c => c.method === 'league' || c.matches.some(m => m.stage_type === 'L');
+    const ord = (a, b) => (a.order_in_tatami ?? 9999) - (b.order_in_tatami ?? 9999) || (a.match_num || 0) - (b.match_num || 0);
+    const block = c => {
+      const pend = c.matches.filter(m => m.status === 'pending' && m.blue_id && m.white_id && m.win_reason !== 'bye' && this.onMat(m, c, T)).sort(ord);
+      if (!pend.length) return [];
+      if (isLg(c)) return [pend[0]];
+      const hasDone = c.matches.some(m => m.status === 'done' && m.win_reason !== 'bye');
+      const el = hasDone ? pend : pend.filter(m => m.stage_type === 'W' || m.stage_type === 'F');
+      if (!el.length) return [pend[0]];
+      return el.filter(m => m.stage === el[0].stage);
+    };
+    for (let g = 0; g < limit; g++) {
+      const ci = last ? tc.findIndex(c => c.matches.includes(last)) : -1;
+      let next = null, nc = null;
+      if (ci >= 0 && !isLg(tc[ci])) {
+        const b = block(tc[ci]);
+        if (b.some(m => m.stage === last.stage)) { next = b[0]; nc = tc[ci]; }
+      }
+      if (!next) {
+        const st = ci >= 0 ? ci + 1 : 0;
+        for (let i = 0; i < tc.length; i++) { const c = tc[(st + i) % tc.length], b = block(c); if (b.length) { next = b[0]; nc = c; break; } }
+      }
+      if (!next) break;
+      out.push({ m: next, cat: nc, now: false });
+      next.status = 'done'; last = next;
+    }
+    return out;
+  },
+  // typical time from one match ending to the next ending on this mat (ms), from today's matches
+  pace(cats, T) {
+    const ends = [];
+    (cats || []).forEach(c => (c.matches || []).forEach(m => {
+      if (m.status === 'done' && m.ended_at && m.win_reason !== 'bye' && this.onMat(m, c, T)) ends.push(new Date(m.ended_at).getTime());
+    }));
+    ends.sort((a, b) => a - b);
+    const gaps = [];
+    for (let i = 1; i < ends.length; i++) { const d = ends[i] - ends[i - 1]; if (d > 30000 && d < 15 * 60000) gaps.push(d); }
+    const recent = gaps.slice(-8).sort((a, b) => a - b);
+    return recent.length >= 2 ? recent[Math.floor(recent.length / 2)] : 4 * 60000;
+  },
+};
+window.MatQueue = MatQueue;
 
 const DB_COMP_KEY = 'judo_active_comp';
 
@@ -890,7 +1024,8 @@ const ChampAuto = {
 
   // Start every waiting tournament whose categories have all finished. Returns the names started.
   async run(compId) {
-    if (!compId || !WRITE_SECRET || this._busy) return [];
+    // building the tree needs the manager code — the management screens run this every 15s
+    if (!compId || !WRITE_SECRET || this._busy || window.JUDO_ROLE === 'referee') return [];
     this._busy = true;
     const made = [];
     try {
